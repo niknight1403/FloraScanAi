@@ -139,3 +139,9 @@ unter **Setup → Serveradresse** `http://127.0.0.1:3000` eingeben, den
 Server-Standard wählen, die Verbindung prüfen und speichern. Rechner, Server
 und USB-Verbindung müssen beim Scan aktiv sein. Die Erreichbarkeitsprüfung
 sendet keine Fotos und ist kein Nachweis der Erkennungsqualität.
+
+## Private Fotogalerie
+
+Unter **Galerie → Fotos hinzufügen** können bis zu 16 Bilder gemeinsam ausgewählt werden.
+Die App speichert verkleinerte JPEG-Kopien im lokalen App-Speicher, keine Foto-URIs aus einem temporären Cache.
+Der Import verschickt keine Fotos und startet keine Analyse. Für eine Serveranalyse den Scan-Tab und dessen bewusste Upload-Aktion verwenden.
