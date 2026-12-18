@@ -1,3 +1,5 @@
+> Hinweis: Historischer Zwischenstand. Für die aktuelle Umstellung ohne Demoausgaben siehe `README.md` und `UMSTELLUNG_ECHTBETRIEB.md`.
+
 # FloraScan AI — Architektur und Design
 
 ## Produktbild
@@ -60,3 +62,8 @@ FloraScan AI ist ein Android-first-Begleiter für Cannabispflanzen, besonders f�
 - Expo Web/Metro auf dem unveränderlichen Preview-Port `8081`, Express API auf `3000`, gestartet über die vorhandenen `runtime/dev-commands` `metro` und `api`.
 - `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm build` und `npx expo install --check` sind Qualitätsgates. API ist unter `/api/analyze-plant` sowie `/api/health` erreichbar.
 - Keine Secrets in Git; `.env.example` dokumentiert nicht-geheime Serveroptionen. Das Journal benötigt keine produktive Datenbankmigration.
+
+
+## Ergänzung zur Offline-Arbeitskopie
+
+Der Mock-Provider erzeugt die markierte Fixture im Client ohne Fotoupload. Live-Analysen senden Fotos weiterhin an den konfigurierten Server und gegebenenfalls den dort zugelassenen Provider. Web-Journalschreibvorgänge nutzen eine Warteschlange pro JS-Instanz und – wenn vorhanden – die Web-Locks-API für kooperierende Tabs derselben Origin. Ohne Web Locks oder bei älteren Versionen kein verlässlicher Mehrtab-Schutz. Ein nutzerinitiierter Web-Rohdatenexport ist unverschlüsselt und sichert nicht garantiert Fotodateien. Geräte- und Browserprüfungen stehen aus. Provider-/Modell-Allowlist, HTTPS-Pflicht und deaktivierter Legacy-Storage-Proxy sind in `README.md` beschrieben; sie ersetzen keine Authentifizierung und keine Kostenquoten.

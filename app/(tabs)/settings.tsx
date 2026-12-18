@@ -16,8 +16,11 @@ const PROVIDERS: { id: AnalysisSettings["provider"]; label: string; model: strin
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<AnalysisSettings>(DEFAULT_ANALYSIS_SETTINGS);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(() => { void loadAnalysisSettings().then(setSettings); }, []);
+  useEffect(() => {
+    void loadAnalysisSettings().then(setSettings).catch(() => setError("Einstellungen konnten nicht geladen werden."));
+  }, []);
 
   const updateProvider = (provider: AnalysisSettings["provider"]) => {
     const info = PROVIDERS.find((item) => item.id === provider)!;
@@ -26,8 +29,14 @@ export default function SettingsScreen() {
   };
 
   const save = async () => {
-    await saveAnalysisSettings(settings);
-    setSaved(true);
+    try {
+      await saveAnalysisSettings(settings);
+      setSaved(true);
+      setError("");
+    } catch {
+      setSaved(false);
+      setError("Einstellungen konnten nicht gespeichert werden. Prüfe die Server-URL (HTTPS, ohne Zugangsdaten oder Query) und den lokalen Speicher.");
+    }
   };
 
   return (
@@ -100,6 +109,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
         <FloraButton label={saved ? "Einstellungen gespeichert" : "Einstellungen speichern"} icon={saved ? "check-circle" : "save"} onPress={() => void save()} />
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Über FloraScan AI</Text>
@@ -124,6 +134,7 @@ const styles = StyleSheet.create({
   fieldCard: { padding: 13 },
   fieldLabel: { color: Flora.dim, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginBottom: 8 },
   input: { minHeight: 47, borderRadius: 12, borderWidth: 1, borderColor: Flora.line, backgroundColor: "#070C12", color: Flora.text, paddingHorizontal: 12, fontSize: 12 },
+  error: { color: "#FFD0D0", fontSize: 12, lineHeight: 18, marginBottom: 12 },
   hint: { color: Flora.dim, fontSize: 10, lineHeight: 15, marginTop: 8 },
   providerList: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   secretCallout: { flexDirection: "row", gap: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#275640", backgroundColor: "#0C1713", marginVertical: 22 },

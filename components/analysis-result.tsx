@@ -64,7 +64,7 @@ export function AnalysisResult({
         <StatusBadge
           label={analysis.mode === "fixture" ? "BEISPIEL" : analysis.mode === "safe_fallback" ? "WARTEN" : "KI-ANALYSE"}
           tone={analysis.mode === "safe_fallback" ? "amber" : analysis.mode === "fixture" ? "neutral" : "green"}
-          icon={analysis.mode === "safe_fallback" ? "hourglass-empty" : analysis.mode === "fixture" ? "science" : "verified"}
+          icon={analysis.mode === "safe_fallback" ? "hourglass-empty" : analysis.mode === "fixture" ? "science" : "auto-awesome"}
         />
       </View>
 

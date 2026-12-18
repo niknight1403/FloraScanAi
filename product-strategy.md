@@ -1,3 +1,5 @@
+> Hinweis: Historischer Zwischenstand. Für die aktuelle Umstellung ohne Demoausgaben siehe `README.md` und `UMSTELLUNG_ECHTBETRIEB.md`.
+
 # FloraScan AI: Produkt- und Wettbewerbsstrategie
 
 Stand: 18. Dezember 2026

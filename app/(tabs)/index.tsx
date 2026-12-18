@@ -19,7 +19,7 @@ const ANGLES: { id: CapturedAngle["angle"]; title: string; hint: string; icon: k
   { id: "leaf", title: "Blattdetail", hint: "Ober- und Unterseite", icon: "eco" },
 ];
 
-const DEFAULT_CONTEXT: PlantContext = { stage: "veg", medium: "soil", strain_type: "photo", week: 4 };
+const DEFAULT_CONTEXT: PlantContext = {};
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -37,6 +37,7 @@ export default function ScanScreen() {
   const [plantId, setPlantId] = useState("");
   const [settings, setSettings] = useState<AnalysisSettings | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyMessage, setBusyMessage] = useState("BILD WIRD VORBEREITET");
   const [error, setError] = useState("");
   const [analysis, setAnalysis] = useState<PlantAnalysis | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export default function ScanScreen() {
       .then(([loadedPlants, loadedSettings]) => {
         if (!active) return;
         setPlants(loadedPlants);
-        setPlantId((previous) => previous || loadedPlants[0]?.id || "");
+        setPlantId((previous) => loadedPlants.some((plant) => plant.id === previous) ? previous : loadedPlants[0]?.id || "");
         setSettings(loadedSettings);
       })
       .catch(() => {
@@ -92,6 +93,7 @@ export default function ScanScreen() {
       setError("Die Kamera wird noch vorbereitet. Warte kurz oder wähle ein Foto aus der Galerie.");
       return;
     }
+    setBusyMessage("BILD WIRD VORBEREITET");
     setBusy(true);
     try {
       const captured = await cameraRef.current.takePictureAsync({ quality: 0.9, exif: false, shutterSound: true });
@@ -113,6 +115,7 @@ export default function ScanScreen() {
       exif: false,
     });
     if (result.canceled || !result.assets[0]?.uri) return;
+    setBusyMessage("BILD WIRD VORBEREITET");
     setBusy(true);
     try {
       await acceptLocalImage(result.assets[0].uri);
@@ -139,6 +142,7 @@ export default function ScanScreen() {
       setError("Nimm zuerst mindestens ein Foto auf.");
       return;
     }
+    setBusyMessage("ANALYSE LÄUFT");
     setBusy(true);
     setError("");
     setCompletedActions([]);
@@ -169,14 +173,19 @@ export default function ScanScreen() {
   };
 
   const toggleAction = async (actionId: string, completed: boolean) => {
-    setCompletedActions((previous) => completed ? [...new Set([...previous, actionId])] : previous.filter((id) => id !== actionId));
-    if (scanId) await setActionCompleted(scanId, actionId, completed);
+    try {
+      if (scanId) await setActionCompleted(scanId, actionId, completed);
+      setCompletedActions((previous) => completed ? [...new Set([...previous, actionId])] : previous.filter((id) => id !== actionId));
+    } catch {
+      setError("Der Maßnahmenstatus konnte nicht im lokalen Journal gespeichert werden.");
+    }
   };
 
   const resetScan = () => {
     setAnalysis(null);
     setScanId(null);
     setPhotos([]);
+    setContext(DEFAULT_CONTEXT);
     setActiveAngle("canopy");
     setCompletedActions([]);
     setError("");
@@ -190,12 +199,16 @@ export default function ScanScreen() {
           title="FloraScan"
           right={<SmallIconButton icon="close" label="Ergebnis schließen" onPress={resetScan} />}
         />
+        {error ? <View style={styles.errorBox} accessibilityRole="alert"><Text style={styles.errorText}>{error}</Text></View> : null}
         <AnalysisResult
           analysis={analysis}
           completedActions={completedActions}
           onToggleAction={(id, completed) => void toggleAction(id, completed)}
           onNewScan={resetScan}
-          onOpenJournal={() => router.push({ pathname: "/plant/[id]", params: { id: plantId || plants[0]?.id || "demo-plant-luna" } })}
+          onOpenJournal={() => {
+            if (plantId || plants[0]?.id) router.push({ pathname: "/plant/[id]", params: { id: plantId || plants[0]!.id } });
+            else router.push("/(tabs)/journal");
+          }}
         />
       </Page>
     );
@@ -206,7 +219,7 @@ export default function ScanScreen() {
       <BrandHeader
         eyebrow="PFLANZENBEOBACHTUNG"
         title="FloraScan"
-        right={<StatusBadge label={settings?.provider === "mock" ? "DEMO-MODUS" : "BEREIT"} tone={settings?.provider === "mock" ? "amber" : "green"} icon={settings?.provider === "mock" ? "science" : "verified-user"} />}
+        right={<StatusBadge label="SCAN" tone="neutral" icon="photo-camera" />}
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.introRow}>
@@ -258,7 +271,7 @@ export default function ScanScreen() {
             <Text style={styles.focusHint}>Autofokus aktiv · Tipp markiert Stelle</Text>
           </View>
           {cameraError ? <View style={styles.cameraError}><Text style={styles.errorText}>Kamera nicht verfügbar: {cameraError}</Text></View> : null}
-          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>BILD WIRD VORBEREITET</Text></View> : null}
+          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>{busyMessage}</Text></View> : null}
         </View>
 
         <View style={styles.activeAngleRow}>
@@ -301,7 +314,7 @@ export default function ScanScreen() {
             <View style={styles.contextIcon}><MaterialIcons name="tune" size={18} color={Flora.green} /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.contextTitle}>Pflanzenkontext</Text>
-              <Text style={styles.contextSummary}>{context.stage} · {context.medium} · Woche {context.week ?? "—"}</Text>
+              <Text style={styles.contextSummary}>{context.stage ?? "Phase offen"} · {context.medium ?? "Medium offen"} · Woche {context.week ?? "—"}</Text>
             </View>
             <MaterialIcons name={contextExpanded ? "expand-less" : "expand-more"} size={22} color={Flora.muted} />
           </Pressable>
@@ -337,18 +350,19 @@ export default function ScanScreen() {
           <View style={styles.plantSelectRow}>
             <Text style={styles.plantSelectLabel}>JOURNAL-PROFIL</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
-              {plants.map((plant) => <ChoiceChip key={plant.id} label={plant.name} selected={plant.id === plantId} onPress={() => setPlantId(plant.id)} />)}
+              {plants.map((plant) => <ChoiceChip key={plant.id} label={plant.name} selected={plant.id === plantId} onPress={() => { if (plant.id !== plantId) { setPlantId(plant.id); setContext(DEFAULT_CONTEXT); } }} />)}
             </ScrollView>
           </View>
-        ) : null}
+        ) : <Text style={styles.transferHint}>Noch kein Pflanzenprofil: Lege im Journal ein Profil an, wenn du den Scan speichern möchtest.</Text>}
 
         {error ? <View style={styles.errorBox}><MaterialIcons name="error-outline" size={17} color={Flora.red} /><Text style={styles.errorText}>{error}</Text></View> : null}
+        <Text style={styles.transferHint}>Bei der Analyse werden Fotos an den eingestellten App-Server und gegebenenfalls an den ausgewählten Provider übertragen.</Text>
         {settings?.provider === "mock" && (
           <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
             <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
           </Pressable>
         )}
-        <FloraButton label={busy ? "Analyse wird vorbereitet…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        <FloraButton label={busy ? "Bitte warten…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
         <View style={styles.demoRow}>
           <MaterialIcons name="science" size={15} color={Flora.amber} />
           <Text style={styles.demoText}>Ohne Live-Key testen: </Text>
@@ -424,6 +438,7 @@ const styles = StyleSheet.create({
   plantSelectRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14, marginTop: 3 },
   plantSelectLabel: { color: Flora.dim, fontSize: 8, fontWeight: "900", letterSpacing: 1, width: 78 },
   errorBox: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderColor: "#65343A", borderWidth: 1, backgroundColor: Flora.redDark, borderRadius: 12, padding: 11, marginBottom: 12 },
+  transferHint: { color: Flora.muted, fontSize: 11, lineHeight: 17, marginBottom: 12 },
   demoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", marginTop: 14, gap: 4 },
   demoText: { color: Flora.muted, fontSize: 11 },
   demoLink: { color: Flora.amber, fontSize: 11, fontWeight: "800", textDecorationLine: "underline" },

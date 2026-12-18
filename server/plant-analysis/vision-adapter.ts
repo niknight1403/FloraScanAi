@@ -7,23 +7,16 @@ import {
   type PlantAnalysis,
   type PlantContext,
 } from "@shared/plant-analysis";
-import { getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
-
-export type VisionProvider = "mock" | "local" | "openai" | "gemini" | "openrouter";
+import { DEFAULT_MODELS, type VisionProvider } from "./vision-policy";
+import { normalizeProviderBaseUrl } from "./provider-url";
+export type { VisionProvider } from "./vision-policy";
 
 export type VisionImage = {
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   bytes: Buffer;
 };
 
-const DEFAULT_MODELS: Record<Exclude<VisionProvider, "mock">, string> = {
-  local: "gemma3:4b",
-  openai: "gpt-4o-mini",
-  gemini: "gemini-2.5-flash",
-  openrouter: "google/gemini-2.5-flash",
-};
-
-
+const CUTTING_TYPES = new Set(["topping", "fim", "defoliation", "lollipopping"]);
 
 export function providerKey(provider: Exclude<VisionProvider, "mock">): string | undefined {
   if (provider === "local") return undefined;
@@ -102,7 +95,7 @@ async function requestWithRetry(url: string, init: RequestInit): Promise<Provide
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45_000);
     try {
-      const response = await fetch(url, { ...init, signal: controller.signal });
+      const response = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
       if (!response.ok && (response.status === 429 || response.status >= 500) && attempt < 2) {
         await response.body?.cancel();
         await wait(250 * (2 ** attempt));
@@ -136,7 +129,9 @@ async function readOpenAICompatible(
   apiKey: string,
 ): Promise<PlantAnalysis> {
   const defaultBase = provider === "openrouter" ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1";
-  const base = provider === "local" ? "http://127.0.0.1:11434/v1" : (process.env.VISION_BASE_URL || defaultBase).replace(/\/+$/, "");
+  const base = provider === "local"
+    ? "http://127.0.0.1:11434/v1"
+    : normalizeProviderBaseUrl(process.env.VISION_BASE_URL || defaultBase);
   const content = [
     { type: "text", text: buildPrompt(context) },
     ...images.map((image) => ({
@@ -172,7 +167,7 @@ async function readGemini(
   model: string,
   apiKey: string,
 ): Promise<PlantAnalysis> {
-  const base = (process.env.VISION_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+  const base = normalizeProviderBaseUrl(process.env.VISION_BASE_URL || "https://generativelanguage.googleapis.com/v1beta");
   const response = await requestWithRetry(
     `${base}/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -225,7 +220,6 @@ export async function analyzePlantWithVision(
   const configured = (process.env.VISION_PROVIDER || "mock") as VisionProvider;
   const provider = requestedProvider ?? configured;
   if (provider === "mock") {
-    if (images.length === 0) return getDemoPlantAnalysis();
     return makeSafeFallback("Demo aktiv. Für eine Fotoanalyse bitte einen Live-Anbieter auswählen.");
   }
 

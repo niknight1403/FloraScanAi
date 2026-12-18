@@ -171,13 +171,12 @@ describe("Vision adapter", () => {
     expect(result.actionable_recommendations.map(item => item.type)).toEqual(["wait"]);
   });
 
-  it("serves a clearly labeled fixture without an API key", async () => {
+  it("does not serve demo fixture data from the server mock provider", async () => {
     const result = await analyzePlantWithVision([], {}, "mock");
-    expect(result.mode).toBe("fixture");
-    expect(result.disclaimer).toContain("Beispielanalyse");
-    expect(result.actionable_recommendations.length).toBeGreaterThan(0);
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.plant_identification).toBe("uncertain");
+    expect(result.actionable_recommendations.map((item) => item.type)).toEqual(["wait"]);
   });
-
   it("falls back safely when a live provider key is missing", async () => {
     delete process.env.VISION_OPENAI_API_KEY;
     delete process.env.VISION_API_KEY;
