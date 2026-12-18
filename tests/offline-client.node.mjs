@@ -11,9 +11,8 @@ test('analysis client passes one signal to image conversion and API, including r
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
       'react-native':{Platform:{OS:'android'}},
-      'react-native':{Platform:{OS:'android'}},
       '@shared/plant-analysis-fixture':{getDemoPlantAnalysis:()=>({mode:'fixture'})},
-      '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
+      '@shared/plant-analysis':{CANNABIS_ANALYSIS_PROFILE:'cannabis-review-v1',applyCutReview:value=>value,PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
       './request-timeout':{withRequestTimeout:async (fn,ms)=>{timeoutMs=ms;return fn(signal);}},
     };
@@ -33,8 +32,7 @@ test('legacy server fixture is rejected instead of shown as a real scan', async 
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
       'react-native':{Platform:{OS:'android'}},
-      'react-native':{Platform:{OS:'android'}},
-      '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
+      '@shared/plant-analysis':{CANNABIS_ANALYSIS_PROFILE:'cannabis-review-v1',applyCutReview:value=>value,PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
       './request-timeout':{withRequestTimeout:async fn=>fn(signal)}
     };
@@ -52,14 +50,13 @@ test('server default does not invent provider or model parameters', async () => 
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
       'react-native':{Platform:{OS:'android'}},
-      'react-native':{Platform:{OS:'android'}},
-      '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
+      '@shared/plant-analysis':{CANNABIS_ANALYSIS_PROFILE:'cannabis-review-v1',applyCutReview:value=>value,PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
       './request-timeout':{withRequestTimeout:async fn=>fn(signal)},
     };
     const src=await readFile(new URL('../lib/plant-analysis-api.ts',import.meta.url),'utf8');const mod=new vm.SourceTextModule(stripTypeScriptTypes(src));
     await mod.link(async name=>{const obj=modules[name];if(!obj)throw Error(`unknown import ${name}`);return new vm.SyntheticModule(Object.keys(obj),function(){for(const [k,v] of Object.entries(obj))this.setExport(k,v)});});
     await mod.evaluate();await mod.namespace.requestPlantAnalysis([],{}, {apiEndpoint:'https://example.test',provider:'server',model:''});
-    assert.equal(sent.get('provider'),null);assert.equal(sent.get('model'),null);
+    assert.equal(sent.get('provider'),null);assert.equal(sent.get('model'),null);assert.equal(sent.get('analysis_profile'),'cannabis-review-v1');
   } finally {globalThis.fetch=originalFetch;}
 });
