@@ -255,7 +255,7 @@ export async function analyzePlantWithVision(
   const configured = (process.env.VISION_PROVIDER || "mock") as VisionProvider;
   const provider = requestedProvider ?? configured;
   if (provider === "mock") {
-    return makeSafeFallback("Demo aktiv. Für eine Fotoanalyse bitte einen Live-Anbieter auswählen.");
+    return makeSafeFallback("Auf diesem Server ist kein Bildmodell aktiviert. Prüfe die Serverkonfiguration oder wähle einen eingerichteten Server.");
   }
 
   console.log("[vision] analyze", `provider=${provider}`, `model=${getVisionModel(provider, requestedModel)}`, `images=${images.length}`);

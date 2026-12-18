@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -7,9 +7,9 @@ import { useFocusEffect, useRouter } from "expo-router";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, StatusBadge, Surface } from "@/components/flora-ui";
 import { AnalysisResult } from "@/components/analysis-result";
-import { getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
+import { createScanSession } from "@/lib/scan-session";
 import type { PlantAnalysis, PlantContext } from "@shared/plant-analysis";
-import { safeAnalysisForConnectionFailure, requestPlantAnalysis, type AnalysisSettings } from "@/lib/plant-analysis-api";
+import { requestPlantAnalysis, type AnalysisSettings } from "@/lib/plant-analysis-api";
 import { loadAnalysisSettings } from "@/lib/app-settings";
 import { initializeJournal, listPlants, saveScan, setActionCompleted, type CapturedAngle, type PlantRecord } from "@/lib/journal-store";
 
@@ -24,6 +24,8 @@ const DEFAULT_CONTEXT: PlantContext = {};
 export default function ScanScreen() {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
+  const [session] = useState(createScanSession);
+  const [preview, setPreview] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
@@ -48,6 +50,16 @@ export default function ScanScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    const updatePreview = (state: string) => {
+      setPreview(state === "active");
+      if (state !== "active") {
+        session.invalidate();
+        setCameraReady(false);
+        setFlashOn(false);
+      }
+    };
+    updatePreview(AppState.currentState ?? "active");
+    const subscription = AppState.addEventListener("change", updatePreview);
     void initializeJournal()
       .then(() => Promise.all([listPlants(), loadAnalysisSettings()] as const))
       .then(([loadedPlants, loadedSettings]) => {
@@ -59,19 +71,24 @@ export default function ScanScreen() {
       .catch(() => {
         if (active) setError("Das lokale Pflanzenjournal konnte nicht geladen werden.");
       });
-    return () => { active = false; };
-  }, []));
+    return () => {
+      active = false;
+      subscription.remove();
+      updatePreview("inactive");
+    };
+  }, [session]));
 
   const setContextValue = <K extends keyof PlantContext>(key: K, value: PlantContext[K]) => {
     setContext((previous) => ({ ...previous, [key]: value }));
   };
 
-  const acceptLocalImage = async (uri: string) => {
+  const acceptLocalImage = async (uri: string, current: () => boolean) => {
     const cleaned = await manipulateAsync(uri, [], {
       format: SaveFormat.JPEG,
       compress: 0.86,
       base64: false,
     });
+    if (!current()) return;
     setPhotos((previous) => [
       ...previous.filter((photo) => photo.angle !== activeAngle),
       { angle: activeAngle, label: currentAngle.title, uri: cleaned.uri },
@@ -81,14 +98,7 @@ export default function ScanScreen() {
     if (nextEmpty) setActiveAngle(nextEmpty.id);
   };
 
-  const takePhoto = async () => {
-    if (!permission?.granted) {
-      const result = await requestPermission();
-      if (!result.granted) {
-        setError("Für die Kamera ist eine Berechtigung nötig. Du kannst alternativ ein Foto aus der Galerie wählen.");
-        return;
-      }
-    }
+  const takePhoto = () => session.run(async current => {
     if (!cameraRef.current || !cameraReady) {
       setError("Die Kamera wird noch vorbereitet. Warte kurz oder wähle ein Foto aus der Galerie.");
       return;
@@ -98,46 +108,39 @@ export default function ScanScreen() {
     try {
       const captured = await cameraRef.current.takePictureAsync({ quality: 0.9, exif: false, shutterSound: true });
       if (!captured?.uri) throw new Error("Kein Kamerabild erhalten.");
-      await acceptLocalImage(captured.uri);
+      if (current()) await acceptLocalImage(captured.uri, current);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Das Foto konnte nicht aufgenommen werden.");
+      if (current()) setError(cause instanceof Error ? cause.message : "Das Foto konnte nicht aufgenommen werden.");
     } finally {
       setBusy(false);
     }
-  };
+  });
 
-  const importPhoto = async () => {
+  const importPhoto = () => session.run(async () => {
     setError("");
-    const result = await launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: false,
-      quality: 1,
-      exif: false,
-    });
-    if (result.canceled || !result.assets[0]?.uri) return;
     setBusyMessage("BILD WIRD VORBEREITET");
     setBusy(true);
     try {
-      await acceptLocalImage(result.assets[0].uri);
+      const result = await launchImageLibraryAsync({
+        mediaTypes: ["images"], allowsMultipleSelection: false, quality: 1, exif: false,
+      });
+      // Android temporarily backgrounds the app while its picker is open.
+      if (!result.canceled && result.assets[0]?.uri) {
+        await acceptLocalImage(result.assets[0].uri, () => true);
+      }
     } catch {
-      setError("Das Bild ließ sich nicht sicher als bereinigtes JPEG vorbereiten.");
+      setError("Das Foto konnte nicht geladen oder als JPEG vorbereitet werden.");
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   const markFocus = (event: GestureResponderEvent) => {
     setFocusPoint({ x: event.nativeEvent.locationX, y: event.nativeEvent.locationY });
     setTimeout(() => setFocusPoint(null), 1100);
   };
 
-  const startDemo = () => {
-    setScanId(null);
-    setCompletedActions([]);
-    setAnalysis(getDemoPlantAnalysis());
-  };
-
-  const analyzePhotos = async () => {
+  const analyzePhotos = () => session.run(async () => {
     if (!photos.length) {
       setError("Nimm zuerst mindestens ein Foto auf.");
       return;
@@ -146,31 +149,37 @@ export default function ScanScreen() {
     setBusy(true);
     setError("");
     setCompletedActions([]);
-    let result: PlantAnalysis;
     try {
       const currentSettings = await loadAnalysisSettings();
       setSettings(currentSettings);
       if (currentSettings.provider === "mock") {
-        setBusy(false);
-        setError("Demo aktiv. Wähle in den Einstellungen einen Live-Anbieter für deine Fotos.");
+        setError("Wähle in den Einstellungen einen Live-Anbieter.");
         return;
       }
-      result = await requestPlantAnalysis(photos, context, currentSettings);
-    } catch {
-      result = safeAnalysisForConnectionFailure();
-    }
-    try {
-      const activePlantId = plantId || plants[0]?.id;
-      if (!activePlantId) throw new Error("Pflanzenprofil nicht gefunden.");
-      const saved = await saveScan(activePlantId, photos, result, context);
-      setScanId(saved.id);
-    } catch {
+      const result = await requestPlantAnalysis(photos, context, currentSettings);
+      if (result.mode !== "live") {
+        setError(result.actionable_recommendations[0]?.why_visible || "Keine verlässliche Analyse. Bitte erneut versuchen.");
+        return;
+      }
       setScanId(null);
-      setError("Analyse verfügbar, aber der Scan konnte nicht im lokalen Journal gespeichert werden.");
+      if (plantId) {
+        try {
+          const saved = await saveScan(plantId, photos, result, context);
+          setScanId(saved.id);
+        } catch {
+          setError("Analyse verfügbar, aber der Scan konnte nicht im lokalen Journal gespeichert werden.");
+        }
+      } else {
+        setError("Ohne Pflanzenprofil wird das Ergebnis nur angezeigt und nicht gespeichert.");
+      }
+      setCameraReady(false);
+      setAnalysis(result);
+    } catch {
+      setError("Analyse fehlgeschlagen. Prüfe Serveradresse und Verbindung. Deine Fotos bleiben für einen neuen Versuch erhalten.");
+    } finally {
+      setBusy(false);
     }
-    setAnalysis(result);
-    setBusy(false);
-  };
+  });
 
   const toggleAction = async (actionId: string, completed: boolean) => {
     try {
@@ -231,7 +240,7 @@ export default function ScanScreen() {
         </View>
 
         <View style={styles.previewShell}>
-          {permission?.granted ? (
+          {permission?.granted && preview ? (
             <CameraView
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
@@ -240,7 +249,7 @@ export default function ScanScreen() {
               autofocus="on"
               flash={flashOn ? "on" : "off"}
               ratio="4:3"
-              onCameraReady={() => setCameraReady(true)}
+              onCameraReady={() => { setCameraError(""); setCameraReady(true); }}
               onMountError={(event) => { setCameraError(event.message); setCameraReady(false); }}
             />
           ) : (
@@ -357,17 +366,10 @@ export default function ScanScreen() {
 
         {error ? <View style={styles.errorBox}><MaterialIcons name="error-outline" size={17} color={Flora.red} /><Text style={styles.errorText}>{error}</Text></View> : null}
         <Text style={styles.transferHint}>Bei der Analyse werden Fotos an den eingestellten App-Server und gegebenenfalls an den ausgewählten Provider übertragen.</Text>
-        {settings?.provider === "mock" && (
-          <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
-            <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
-          </Pressable>
-        )}
+        <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
+          <Text style={styles.settingsLink}>Analyse-Server einstellen · {settings?.apiEndpoint || "Einstellungen"}</Text>
+        </Pressable>
         <FloraButton label={busy ? "Bitte warten…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
-        <View style={styles.demoRow}>
-          <MaterialIcons name="science" size={15} color={Flora.amber} />
-          <Text style={styles.demoText}>Ohne Live-Key testen: </Text>
-          <Pressable onPress={startDemo}><Text style={styles.demoLink}>Beispielanalyse öffnen</Text></Pressable>
-        </View>
         <Text style={styles.legalHint}>Wahrscheinlichkeitsbasierte Bildhinweise · keine medizinische Beratung · örtliche Gesetze beachten</Text>
       </ScrollView>
     </Page>
@@ -439,8 +441,6 @@ const styles = StyleSheet.create({
   plantSelectLabel: { color: Flora.dim, fontSize: 8, fontWeight: "900", letterSpacing: 1, width: 78 },
   errorBox: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderColor: "#65343A", borderWidth: 1, backgroundColor: Flora.redDark, borderRadius: 12, padding: 11, marginBottom: 12 },
   transferHint: { color: Flora.muted, fontSize: 11, lineHeight: 17, marginBottom: 12 },
-  demoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", marginTop: 14, gap: 4 },
-  demoText: { color: Flora.muted, fontSize: 11 },
-  demoLink: { color: Flora.amber, fontSize: 11, fontWeight: "800", textDecorationLine: "underline" },
+  settingsLink: { color: Flora.amber, fontSize: 11, fontWeight: "800", textDecorationLine: "underline" },
   legalHint: { color: Flora.dim, textAlign: "center", fontSize: 9, lineHeight: 14, marginTop: 13, paddingHorizontal: 13 },
 });
