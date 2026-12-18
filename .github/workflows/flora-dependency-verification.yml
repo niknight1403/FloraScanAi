@@ -34,14 +34,16 @@ jobs:
         run: |
           set -eu
           ulimit -c 0
-          test "$(corepack pnpm@11.25.0 --version)" = 11.25.0
+          test "$(cd "$RUNNER_TEMP" && corepack pnpm@11.25.0 --version)" = 11.25.0
           mkdir evidence
           sha256sum package.json pnpm-lock.yaml > /tmp/flora-audit-input.sha
-          corepack pnpm@11.25.0 audit --prod --json > evidence/audit.json || test -s evidence/audit.json
+          corepack pnpm@11.25.0 --pm-on-fail=warn audit --prod --json > evidence/audit.json || test -s evidence/audit.json
           sha256sum -c /tmp/flora-audit-input.sha
           node <<'JS'
           const d = require("./evidence/audit.json");
-          if (!d.metadata?.vulnerabilities || !d.advisories || !(d.metadata.totalDependencies > 0)) {\n            throw Error("No usable production audit result: " + JSON.stringify(d.error ?? { metadata: d.metadata }).slice(0, 500));\n          }
+          if (!d.metadata?.vulnerabilities || !d.advisories || !(d.metadata.totalDependencies > 0)) {
+            throw Error("No usable production audit result: " + JSON.stringify(d.error ?? { metadata: d.metadata }).slice(0, 500));
+          }
           const targeted = new Set(["axios", "zod", "@trpc/server", "mysql2", "drizzle-orm", "shell-quote"]);
           for (const a of Object.values(d.advisories)) {
             if (a.severity === "critical" || a.severity === "high" && targeted.has(a.module_name)) throw Error(`Open targeted advisory: ${a.github_advisory_id}`);
@@ -49,7 +51,8 @@ jobs:
           console.log(d.metadata.vulnerabilities);
           JS
           cp package.json pnpm-lock.yaml evidence/
-          printf '%s\n' "$GITHUB_SHA" > evidence/SOURCE_REVISION
+          printf '%s
+' "$GITHUB_SHA" > evidence/SOURCE_REVISION
           (cd evidence && sha256sum package.json pnpm-lock.yaml audit.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
