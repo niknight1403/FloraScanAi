@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEFAULT_ANALYSIS_SETTINGS, type AnalysisSettings } from "./plant-analysis-api";
 
 const SETTINGS_KEY = "florascan.settings.v1";
-const PROVIDERS = new Set<AnalysisSettings["provider"]>(["mock", "openai", "gemini", "openrouter"]);
+const PROVIDERS = new Set<AnalysisSettings["provider"]>(["mock", "local", "openai", "gemini", "openrouter"]);
 
 export async function loadAnalysisSettings(): Promise<AnalysisSettings> {
   const raw = await AsyncStorage.getItem(SETTINGS_KEY);

@@ -5,7 +5,7 @@ import { normalizeApiEndpoint } from "./api-url";
 
 export type AnalysisSettings = {
   apiEndpoint: string;
-  provider: "mock" | "openai" | "gemini" | "openrouter";
+  provider: "mock" | "local" | "openai" | "gemini" | "openrouter";
   model: string;
 };
 

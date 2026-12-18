@@ -7,6 +7,7 @@ import { loadAnalysisSettings, saveAnalysisSettings } from "@/lib/app-settings";
 
 const PROVIDERS: { id: AnalysisSettings["provider"]; label: string; model: string }[] = [
   { id: "mock", label: "Mock / Demo", model: "fixture" },
+  { id: "local", label: "Lokal am Server", model: "gemma3:4b" },
   { id: "openai", label: "OpenAI Vision", model: "gpt-4o-mini" },
   { id: "gemini", label: "Gemini Vision", model: "gemini-2.5-flash" },
   { id: "openrouter", label: "OpenRouter", model: "google/gemini-2.5-flash" },
@@ -42,7 +43,7 @@ export default function SettingsScreen() {
           <View style={styles.statusIcon}><MaterialIcons name={settings.provider === "mock" ? "science" : "hub"} size={20} color={settings.provider === "mock" ? Flora.amber : Flora.green} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.statusTitle}>{settings.provider === "mock" ? "Fixture-Modus aktiv" : "Live-Provider ausgewählt"}</Text>
-            <Text style={styles.statusCopy}>{settings.provider === "mock" ? "Beispielanalysen sind klar als Demo markiert." : "Der Server benötigt einen Provider-Schlüssel, bevor Live-Bildanalysen verfügbar sind."}</Text>
+            <Text style={styles.statusCopy}>{settings.provider === "mock" ? "Beispielanalysen sind klar als Demo markiert." : settings.provider === "local" ? "Fotos gehen an deinen FloraScan-Server. Dort muss ein lokales Bildmodell laufen. Kein Cloud-Fallback." : "Der Server benötigt einen Provider-Schlüssel, bevor Live-Bildanalysen verfügbar sind."}</Text>
           </View>
           <StatusBadge label={settings.provider === "mock" ? "DEMO" : "API"} tone={settings.provider === "mock" ? "amber" : "green"} />
         </Surface>
@@ -78,16 +79,16 @@ export default function SettingsScreen() {
           <Surface style={[styles.fieldCard, { marginTop: 12 }]}>
             <Text style={styles.fieldLabel}>MODELL-ID</Text>
             <TextInput
-              value={settings.model}
+              value={settings.provider === "local" ? "Serverkonfiguration" : settings.model}
               onChangeText={(value) => { setSettings((current) => ({ ...current, model: value })); setSaved(false); }}
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={PROVIDERS.find((item) => item.id === settings.provider)?.model}
               placeholderTextColor={Flora.dim}
               style={styles.input}
-              editable={settings.provider !== "mock"}
+              editable={settings.provider !== "mock" && settings.provider !== "local"}
             />
-            <Text style={styles.hint}>{settings.provider === "mock" ? "Fixture-Antwort ohne API-Aufruf und ohne Credits." : "Nur eine Modell-ID eingeben, die für den Server-Key freigeschaltet ist."}</Text>
+            <Text style={styles.hint}>{settings.provider === "mock" ? "Fixture-Antwort ohne API-Aufruf und ohne Credits." : settings.provider === "local" ? "Das Bildmodell wird am Server festgelegt." : "Nur eine Modell-ID eingeben, die für den Server-Key freigeschaltet ist."}</Text>
           </Surface>
         </View>
 
