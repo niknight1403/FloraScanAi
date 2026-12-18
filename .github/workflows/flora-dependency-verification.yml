@@ -51,8 +51,7 @@ jobs:
           console.log(d.metadata.vulnerabilities);
           JS
           cp package.json pnpm-lock.yaml evidence/
-          printf '%s
-' "$GITHUB_SHA" > evidence/SOURCE_REVISION
+          printf '%s\n' "$GITHUB_SHA" > evidence/SOURCE_REVISION
           (cd evidence && sha256sum package.json pnpm-lock.yaml audit.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
