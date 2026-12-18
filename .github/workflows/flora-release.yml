@@ -58,11 +58,23 @@ jobs:
           cd android
           ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
+      - name: Sign release with the pinned Android identity
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          bash scripts/sign-release.sh android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/flora-signed.apk" "$build_tools/apksigner"
+
       - name: Verify and package artifacts
         run: |
           set -euo pipefail
           version=$(node -e "console.log(require('./package.json').version)")
-          apk=android/app/build/outputs/apk/release/app-release.apk
+          apk="$RUNNER_TEMP/flora-signed.apk"
           test -f "$apk"
           mkdir -p out
           cp "$apk" "out/FloraScanAI-$version.apk"
