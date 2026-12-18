@@ -1,0 +1,73 @@
+name: FloraScan release dependency verification
+on:
+  push:
+    branches: [dot/florascan-transitive-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Resolve patched direct dependencies and verify
+        run: |
+          set -euo pipefail
+          corepack pnpm install --no-frozen-lockfile
+          corepack pnpm install --lockfile-only --frozen-lockfile
+          corepack pnpm check
+          corepack pnpm test
+          corepack pnpm build
+      - name: Audit production lock and capture exact report
+        timeout-minutes: 8
+        env:
+          COREPACK_ENABLE_PROJECT_SPEC: '0'
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          set -eu
+          ulimit -c 0
+          test "$(cd "$RUNNER_TEMP" && corepack pnpm@11.25.0 --version)" = 11.25.0
+          mkdir evidence
+          sha256sum package.json pnpm-lock.yaml > /tmp/flora-audit-input.sha
+          corepack pnpm@11.25.0 --pm-on-fail=warn audit --prod --json > evidence/audit.json || test -s evidence/audit.json
+          sha256sum -c /tmp/flora-audit-input.sha
+          node <<'JS'
+          const d = require("./evidence/audit.json");
+          if (!d.metadata?.vulnerabilities || !d.advisories || !(d.metadata.totalDependencies > 0)) {
+            throw Error("No usable production audit result: " + JSON.stringify(d.error ?? { metadata: d.metadata }).slice(0, 500));
+          }
+          const vulnerable = Object.values(d.advisories).filter(a => a.severity === "critical" || a.severity === "high");
+          console.log(d.metadata.vulnerabilities);
+          if (vulnerable.length || d.metadata.vulnerabilities.critical || d.metadata.vulnerabilities.high) {
+            for (const a of vulnerable) console.error(a.module_name, a.severity, a.github_advisory_id);
+            require("node:fs").writeFileSync("evidence/RELEASE-AUDIT-BLOCKED", "High or critical advisories remain");
+          }
+          JS
+          cp package.json pnpm-lock.yaml evidence/
+          printf '%s\n' "$GITHUB_SHA" > evidence/SOURCE_REVISION
+          (cd evidence && sha256sum package.json pnpm-lock.yaml audit.json > SHA256SUMS)
+      - name: Verify Expo Web export and Android project generation
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          set -euo pipefail
+          corepack pnpm exec expo export --platform web --output-dir "${RUNNER_TEMP}/flora-web"
+          test -s "${RUNNER_TEMP}/flora-web/index.html"
+          corepack pnpm exec expo prebuild --platform android --no-install
+          test -s android/app/build.gradle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FloraScanAI-transitive-audit-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require zero high or critical findings
+        run: test ! -f evidence/RELEASE-AUDIT-BLOCKED
