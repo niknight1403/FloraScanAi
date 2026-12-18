@@ -7,10 +7,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, StatusBadge, Surface } from "@/components/flora-ui";
 import { AnalysisResult } from "@/components/analysis-result";
+import { getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
 import type { PlantAnalysis, PlantContext } from "@shared/plant-analysis";
-import { safeAnalysisForConnectionFailure, requestPlantAnalysis } from "@/lib/plant-analysis-api";
+import { safeAnalysisForConnectionFailure, requestPlantAnalysis, type AnalysisSettings } from "@/lib/plant-analysis-api";
 import { loadAnalysisSettings } from "@/lib/app-settings";
-import { listPlants, saveScan, setActionCompleted, type CapturedAngle, type PlantRecord } from "@/lib/journal-store";
+import { initializeJournal, listPlants, saveScan, setActionCompleted, type CapturedAngle, type PlantRecord } from "@/lib/journal-store";
 
 const ANGLES: { id: CapturedAngle["angle"]; title: string; hint: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
   { id: "canopy", title: "Gesamtpflanze", hint: "ganzer Wuchs", icon: "yard" },
@@ -34,6 +35,7 @@ export default function ScanScreen() {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [plants, setPlants] = useState<PlantRecord[]>([]);
   const [plantId, setPlantId] = useState("");
+  const [settings, setSettings] = useState<AnalysisSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyMessage, setBusyMessage] = useState("BILD WIRD VORBEREITET");
   const [error, setError] = useState("");
@@ -46,11 +48,13 @@ export default function ScanScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void listPlants()
-      .then((loadedPlants) => {
+    void initializeJournal()
+      .then(() => Promise.all([listPlants(), loadAnalysisSettings()] as const))
+      .then(([loadedPlants, loadedSettings]) => {
         if (!active) return;
         setPlants(loadedPlants);
         setPlantId((previous) => loadedPlants.some((plant) => plant.id === previous) ? previous : loadedPlants[0]?.id || "");
+        setSettings(loadedSettings);
       })
       .catch(() => {
         if (active) setError("Das lokale Pflanzenjournal konnte nicht geladen werden.");
@@ -127,6 +131,12 @@ export default function ScanScreen() {
     setTimeout(() => setFocusPoint(null), 1100);
   };
 
+  const startDemo = () => {
+    setScanId(null);
+    setCompletedActions([]);
+    setAnalysis(getDemoPlantAnalysis());
+  };
+
   const analyzePhotos = async () => {
     if (!photos.length) {
       setError("Nimm zuerst mindestens ein Foto auf.");
@@ -139,6 +149,12 @@ export default function ScanScreen() {
     let result: PlantAnalysis;
     try {
       const currentSettings = await loadAnalysisSettings();
+      setSettings(currentSettings);
+      if (currentSettings.provider === "mock") {
+        setBusy(false);
+        setError("Demo aktiv. Wähle in den Einstellungen einen Live-Anbieter für deine Fotos.");
+        return;
+      }
       result = await requestPlantAnalysis(photos, context, currentSettings);
     } catch {
       result = safeAnalysisForConnectionFailure();
@@ -209,7 +225,7 @@ export default function ScanScreen() {
         <View style={styles.introRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Pflanze scannen</Text>
-            <Text style={styles.subtitle}>Aufnahme klar. Empfehlung nachvollziehbar.</Text>
+            <Text style={styles.subtitle}>Für Schnitt und Topping die ganze Pflanze mit Triebspitze zeigen. Für die Geschlechtsschätzung den Ansatz eines Seitentriebs scharf und seitlich fotografieren.</Text>
           </View>
           <View style={styles.scanCount}><Text style={styles.scanCountTop}>{photos.length}/3</Text><Text style={styles.scanCountBottom}>WINKEL</Text></View>
         </View>
@@ -341,7 +357,17 @@ export default function ScanScreen() {
 
         {error ? <View style={styles.errorBox}><MaterialIcons name="error-outline" size={17} color={Flora.red} /><Text style={styles.errorText}>{error}</Text></View> : null}
         <Text style={styles.transferHint}>Bei der Analyse werden Fotos an den eingestellten App-Server und gegebenenfalls an den ausgewählten Provider übertragen.</Text>
+        {settings?.provider === "mock" && (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
+            <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
+          </Pressable>
+        )}
         <FloraButton label={busy ? "Bitte warten…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        <View style={styles.demoRow}>
+          <MaterialIcons name="science" size={15} color={Flora.amber} />
+          <Text style={styles.demoText}>Ohne Live-Key testen: </Text>
+          <Pressable onPress={startDemo}><Text style={styles.demoLink}>Beispielanalyse öffnen</Text></Pressable>
+        </View>
         <Text style={styles.legalHint}>Wahrscheinlichkeitsbasierte Bildhinweise · keine medizinische Beratung · örtliche Gesetze beachten</Text>
       </ScrollView>
     </Page>

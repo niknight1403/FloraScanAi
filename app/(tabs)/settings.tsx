@@ -6,7 +6,8 @@ import { DEFAULT_ANALYSIS_SETTINGS, type AnalysisSettings } from "@/lib/plant-an
 import { loadAnalysisSettings, saveAnalysisSettings } from "@/lib/app-settings";
 
 const PROVIDERS: { id: AnalysisSettings["provider"]; label: string; model: string }[] = [
-  { id: "server", label: "Serverstandard", model: "" },
+  { id: "mock", label: "Mock / Demo", model: "fixture" },
+  { id: "local", label: "Lokal am Server", model: "gemma3:4b" },
   { id: "openai", label: "OpenAI Vision", model: "gpt-4o-mini" },
   { id: "gemini", label: "Gemini Vision", model: "gemini-2.5-flash" },
   { id: "openrouter", label: "OpenRouter", model: "google/gemini-2.5-flash" },
@@ -48,16 +49,16 @@ export default function SettingsScreen() {
         </View>
 
         <Surface style={styles.statusCard}>
-          <View style={styles.statusIcon}><MaterialIcons name="hub" size={20} color={Flora.muted} /></View>
+          <View style={styles.statusIcon}><MaterialIcons name={settings.provider === "mock" ? "science" : "hub"} size={20} color={settings.provider === "mock" ? Flora.amber : Flora.green} /></View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.statusTitle}>{settings.provider === "server" ? "Serverstandard ausgewählt" : "Provider ausgewählt"}</Text>
-            <Text style={styles.statusCopy}>Der Betreiber muss einen Live-Provider und Schlüssel auf dem Server konfigurieren. Die Auswahl bestätigt noch keine Verbindung.</Text>
+            <Text style={styles.statusTitle}>{settings.provider === "mock" ? "Fixture-Modus aktiv" : "Live-Provider ausgewählt"}</Text>
+            <Text style={styles.statusCopy}>{settings.provider === "mock" ? "Beispielanalysen sind klar als Demo markiert." : settings.provider === "local" ? "Fotos gehen an deinen FloraScan-Server. Dort muss ein lokales Bildmodell laufen. Kein Cloud-Fallback." : "Der Server benötigt einen Provider-Schlüssel, bevor Live-Bildanalysen verfügbar sind."}</Text>
           </View>
-          <StatusBadge label="KONFIGURATION" tone="neutral" />
+          <StatusBadge label={settings.provider === "mock" ? "DEMO" : "API"} tone={settings.provider === "mock" ? "amber" : "green"} />
         </Surface>
 
         <View style={styles.section}>
-          <SectionTitle title="API-Endpunkt" caption="Adresse des FloraScan-Servers, an den Live-Scans gesendet werden." />
+          <SectionTitle title="API-Endpunkt" caption="Adresse des FloraScan-Servers, der die Fotos sicher verarbeitet." />
           <Surface style={styles.fieldCard}>
             <Text style={styles.fieldLabel}>SERVER-URL</Text>
             <TextInput
@@ -87,16 +88,16 @@ export default function SettingsScreen() {
           <Surface style={[styles.fieldCard, { marginTop: 12 }]}>
             <Text style={styles.fieldLabel}>MODELL-ID</Text>
             <TextInput
-              value={settings.model}
+              value={settings.provider === "local" ? "Serverkonfiguration" : settings.model}
               onChangeText={(value) => { setSettings((current) => ({ ...current, model: value })); setSaved(false); }}
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={PROVIDERS.find((item) => item.id === settings.provider)?.model}
               placeholderTextColor={Flora.dim}
               style={styles.input}
-              editable={true}
+              editable={settings.provider !== "mock" && settings.provider !== "local"}
             />
-            <Text style={styles.hint}>Leer lassen für das Serverstandardmodell; andernfalls nur freigegebene Modell-IDs verwenden.</Text>
+            <Text style={styles.hint}>{settings.provider === "mock" ? "Fixture-Antwort ohne API-Aufruf und ohne Credits." : settings.provider === "local" ? "Das Bildmodell wird am Server festgelegt." : "Nur eine Modell-ID eingeben, die für den Server-Key freigeschaltet ist."}</Text>
           </Surface>
         </View>
 

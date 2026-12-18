@@ -10,7 +10,7 @@ import {
 } from "@shared/plant-analysis";
 import { DEMO_PLANT_ANALYSIS, getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
 import { analyzePlantWithVision, getVisionModel, providerKey } from "../server/plant-analysis/vision-adapter";
-import { detectImageMime } from "../server/plant-analysis/routes";
+import { detectImageMime } from "../server/plant-analysis/image-mime";
 import { normalizeApiEndpoint } from "../lib/api-url";
 
 const originalEnv = { ...process.env };
@@ -135,12 +135,48 @@ describe("Plant analysis Zod contract", () => {
 });
 
 describe("Vision adapter", () => {
-  it("returns only a safe fallback when no live provider is selected", async () => {
-    const result = await analyzePlantWithVision([], {}, "mock");
-    expect(result.mode).toBe("safe_fallback");
-    expect(result.actionable_recommendations.map((item) => item.type)).toEqual(["wait"]);
+  it("keeps local images on loopback and ignores client model, external base and cloud credentials", async () => {
+    process.env.VISION_PROVIDER = "local";
+    process.env.VISION_LOCAL_MODEL = "local-vision";
+    process.env.VISION_BASE_URL = "https://example.invalid";
+    process.env.VISION_API_KEY = "must-not-leak";
+    const send = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(DEMO_PLANT_ANALYSIS) } }] })));
+    vi.stubGlobal("fetch", send);
+    const result = await analyzePlantWithVision([{ mimeType: "image/png", bytes: Buffer.from("abc") }], {}, "local", "other");
+    expect(result.mode).toBe("live");
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, init] = send.mock.calls[0]!;
+    expect(url).toBe("http://127.0.0.1:11434/v1/chat/completions");
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    expect(JSON.parse(String(init?.body)).model).toBe("local-vision");
+    expect(String(init?.body)).toContain("data:image/png;base64,YWJj");
   });
 
+  it("requires server opt-in before local inference", async () => {
+    process.env.VISION_PROVIDER = "mock";
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    expect((await analyzePlantWithVision([], {}, "local")).mode).toBe("safe_fallback");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("never substitutes a fixture for uploaded photos in demo mode", async () => {
+    const result = await analyzePlantWithVision(
+      [{ mimeType: "image/jpeg", bytes: Buffer.from([255, 216, 255]) }], {}, "mock",
+    );
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.plant_sex_estimate).toBe("undetermined");
+    expect(result.actionable_recommendations.map(item => item.type)).toEqual(["wait"]);
+  });
+
+  it("does not serve demo fixture data from the server mock provider", async () => {
+    const result = await analyzePlantWithVision([], {}, "mock");
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.plant_identification).toBe("uncertain");
+    expect(result.actionable_recommendations.map((item) => item.type)).toEqual(["wait"]);
+  });
   it("falls back safely when a live provider key is missing", async () => {
     delete process.env.VISION_OPENAI_API_KEY;
     delete process.env.VISION_API_KEY;

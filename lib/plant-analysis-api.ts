@@ -6,7 +6,7 @@ import { withRequestTimeout } from "./request-timeout";
 
 export type AnalysisSettings = {
   apiEndpoint: string;
-  provider: "server" | "openai" | "gemini" | "openrouter";
+  provider: "server" | "mock" | "local" | "openai" | "gemini" | "openrouter";
   model: string;
 };
 

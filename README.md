@@ -5,8 +5,8 @@ Android-first-App für vorsichtige bildgestützte Pflanzenbeobachtungen und ein 
 ## Voraussetzungen für echte Analysen
 
 1. Projektabhängigkeiten mit `pnpm install --frozen-lockfile` installieren. Node- und Expo-Kompatibilität anhand des Projekts und `pnpm-lock.yaml` prüfen.
-2. Auf dem Server `.env.example` als lokale `.env` verwenden. `VISION_PROVIDER` auf den tatsächlich gewählten Anbieter `openai`, `gemini` oder `openrouter` setzen und dessen `VISION_OPENAI_API_KEY`, `VISION_GEMINI_API_KEY` bzw. `VISION_OPENROUTER_API_KEY` ausschließlich serverseitig als Secret konfigurieren. Keine Schlüssel in die App oder ins Repository eintragen.
-3. `VISION_MODEL` optional auf ein beim Anbieter verfügbares Modell setzen. Server-Allowlisten beachten: Standardmäßig ist nur der konfigurierte Provider und dessen gewähltes bzw. eingebautes Standardmodell freigegeben. Zusätzliche Freigaben über `VISION_ALLOWED_PROVIDERS` und `VISION_ALLOWED_MODELS_OPENAI`, `VISION_ALLOWED_MODELS_GEMINI`, `VISION_ALLOWED_MODELS_OPENROUTER` sind optional und serverseitig zu kontrollieren.
+2. Auf dem Server `.env.example` als lokale `.env` verwenden. `VISION_PROVIDER` auf `openai`, `gemini`, `openrouter` oder für einen selbst betriebenen Ollama-Dienst auf `local` setzen. Cloud-API-Schlüssel ausschließlich serverseitig als Secret konfigurieren. Keine Schlüssel in die App oder ins Repository eintragen.
+3. `VISION_MODEL` bzw. bei lokaler Inferenz `VISION_LOCAL_MODEL` optional auf ein verfügbares Modell setzen. Server-Allowlisten beachten: Standardmäßig ist nur der konfigurierte Provider und dessen gewähltes bzw. eingebautes Standardmodell freigegeben. Zusätzliche Freigaben über `VISION_ALLOWED_PROVIDERS` und `VISION_ALLOWED_MODELS_OPENAI`, `VISION_ALLOWED_MODELS_GEMINI`, `VISION_ALLOWED_MODELS_OPENROUTER` oder `VISION_ALLOWED_MODELS_LOCAL` sind optional und serverseitig zu kontrollieren.
 4. API mit `pnpm dev:server` und Expo mit `pnpm dev:metro` starten. Unter Android bezeichnet `localhost` das Gerät selbst, nicht automatisch den Entwicklungsrechner. Eine vom Gerät erreichbare API-Adresse verwenden; unverschlüsseltes HTTP ist nur für lokale Entwicklungsadressen zugelassen. In der App unter „Setup“ die passende API-Adresse speichern. Für einen entfernten Server ist HTTPS erforderlich.
 5. In „Setup“ den Serverstandard wählen oder einen explizit auf dem Server erlaubten Provider/Modell auswählen. Diese Auswahl prüft nicht automatisch, ob die Verbindung, das Modell oder der Schlüssel funktionieren.
 6. Im Journal ein eigenes Pflanzenprofil anlegen und im Scan-Tab mindestens ein Foto aufnehmen. Beim Start einer Analyse werden Bilder an den eingestellten Server und gegebenenfalls den Vision-Provider übertragen.
@@ -48,3 +48,35 @@ node --experimental-vm-modules --test tests/offline-*.node.mjs
 ```
 
 Diese Arbeitskopie wurde offline bearbeitet: kein pnpm, keine Projektabhängigkeiten, kein tatsächlicher Provideraufruf und kein Android-/Browser-Laufzeittest. Details und priorisierte offene Aufgaben stehen in `UMSTELLUNG_ECHTBETRIEB.md`. Frühere Projekt- und Sprintdokumente beschreiben teilweise den historischen Demo-Stand.
+
+## API
+
+`POST /api/analyze-plant` akzeptiert bis zu drei `images`-Dateien in JPEG, PNG oder WebP sowie optionale Multipart-Felder `stage`, `medium`, `strain_type`, `week`, `provider` und `model`. Pro Bild sind maximal 8 MiB zulässig. MIME-Typ und Datei-Signatur, Feld-/Dateianzahl sowie eine IP-basierte Begrenzung werden auf dem Server geprüft. Das gemeinsame Zod-Schema liegt unter `shared/plant-analysis.ts`.
+
+Die Provider-Analyse verwendet Gemini `generateContent` mit JSON-Ausgabe oder OpenAI-kompatible Chat-Completions für OpenAI/OpenRouter. Requests haben ein Zeitlimit und begrenzte Wiederholungen. API-Keys bleiben ausschließlich im Backend-Environment. Ein frei durch den App-Request bestimmbarer Provider-Endpunkt wird nicht akzeptiert; ein optionales `VISION_BASE_URL` ist ausschließlich ein serverseitiger Betreiberwert und sollte auf einen vertrauenswürdigen HTTPS-Provider zeigen.
+
+Cannabis-spezifische Befunde erfordern eine explizite Pflanzenart-Einordnung mit mindestens 80% eigener Modellkonfidenz und sichtbarer Evidenz. Das ist weiterhin nur eine probabilistische KI-Einschätzung, keine garantierte Artbestimmung. Das Geschlecht wird nur bei klar sichtbaren Vorblüten geschätzt: Pistillen für weiblich, Pollensäcke für männlich und beide Evidenzen für intersexuell; passende typisierte Evidenzcodes und mindestens 80% Geschlechtskonfidenz sind erforderlich. Bei fehlender Evidenz, nicht bestätigter Pflanzenart oder unscharfen Knoten lautet das Ergebnis „Nicht bestimmbar“. Ein männlicher oder intersexueller Hinweis fordert zur zusätzlichen Prüfung und vorläufigen Trennung auf; allein aus der KI-Schätzung folgt keine Aussortierempfehlung.
+
+## Community
+
+Der Community-Tab enthält derzeit NRW-/Rechtsquellenkarten und klar als Demo markierte Forumsthemen. Er ist weder ein Live-Newsfeed noch ein echtes Mehrnutzerforum. Konten, serverseitige Free-/Pro-Entitlements und Billing sind ebenfalls noch nicht implementiert.
+
+## Projektstruktur
+
+- `app/`: Expo Router; Scan, Journal, Einstellungen und Pflanzen-Detail.
+- `server/plant-analysis/`: multipart API, Provideradapter, Retry, Safe-Fallback.
+- `shared/`: gemeinsam genutzte Zod-Verträge und Demo-Fixture.
+- `lib/journal-store.ts`: SQLite plus lokaler Browser-Fallback.
+- `requirements.md`, `architecture.md`: konsolidierte Anforderungen und Design-/Systemarchitektur.
+
+## Hinweis
+
+Die Bildausgabe ist probabilistisch, keine medizinische Beratung und keine Garantie für Diagnose oder Ertrag. Kultivierungsmaßnahmen nur unter Beachtung der örtlich geltenden Gesetze durchführen. Nutzerfotos werden erst nach explizitem Scan-Aufruf übertragen; die Aufnahme wird lokal als JPEG neu kodiert, um EXIF-Metadaten zu entfernen.
+
+## Fotoanalyse ohne Cloud-Schlüssel
+
+Auf dem Rechner des FloraScan-Servers muss ein lokaler Bilddienst unter `http://127.0.0.1:11434/v1/chat/completions` laufen. Er muss Bilddaten als Data-URL und JSON-Antworten unterstützen. Mit installiertem Ollama den Dienst starten und das Modell einmalig mit `ollama pull gemma3:4b` herunterladen. Der Download benötigt Speicherplatz und Netzwerkvolumen.
+
+Den API-Server mit `VISION_PROVIDER=local VISION_LOCAL_MODEL=gemma3:4b pnpm dev:server` starten. Unter Einstellungen die erreichbare FloraScan-API-Adresse und „Lokal am Server“ wählen und speichern. Für die installierte App eine geschützte HTTPS-Verbindung verwenden. Den Modellport nicht öffentlich freigeben. Die Fotos verlassen das Telefon und werden auf dem eigenen Server verarbeitet. Die lokale Route folgt keinen Weiterleitungen und wechselt bei Fehlern nicht zu einem Cloud-Dienst.
+
+Für die Abnahme Gesamtansicht und scharfe Nahaufnahme eines Knotens derselben Pflanze verwenden. Schätzungen anhand unabhängig bestimmter Referenzbilder prüfen. Bei unklaren Vorblüten muss die Einschätzung offen bleiben. Die automatisierten Schnittstellentests prüfen keine botanische Trefferquote.

@@ -20,5 +20,10 @@ test('explicit provider and per-provider model lists work independently', () => 
   assert.equal(decide('openai','openai-custom',env).allowed,true);
 });
 test('extra provider without model list uses its own default', () => assert.deepEqual(decide('gemini',undefined,{VISION_PROVIDER:'openai',VISION_MODEL:'openai-custom',VISION_ALLOWED_PROVIDERS:'openai,gemini'}),{allowed:true,provider:'gemini',model:'gemini-2.5-flash'}));
+test('local provider requires explicit server configuration and retains its own model restriction', () => {
+  assert.deepEqual(decide('local',undefined,{VISION_PROVIDER:'local'}),{allowed:true,provider:'local',model:'gemma3:4b'});
+  assert.equal(decide('local',undefined,{VISION_PROVIDER:'mock'}).allowed,false);
+  assert.deepEqual(decide('local','other',{VISION_PROVIDER:'local'}),{allowed:false,reason:'model_not_allowed'});
+});
 test('invalid server config fails closed even for mock', () => assert.deepEqual(decide('mock',undefined,{VISION_PROVIDER:'unexpected'}),{allowed:false,reason:'invalid_provider_config'}));
 test('empty lists do not silently allow any provider or model', () => assert.equal(decide('openai','other',{VISION_PROVIDER:'openai',VISION_ALLOWED_PROVIDERS:' , ',VISION_ALLOWED_MODELS_OPENAI:' , '}).allowed,false));

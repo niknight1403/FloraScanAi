@@ -17,6 +17,17 @@ describe("server-side vision policy", () => {
     const env = { VISION_PROVIDER: "openai", VISION_MODEL: "custom", VISION_ALLOWED_PROVIDERS: "openai,gemini" };
     expect(resolveVisionPolicy("gemini", undefined, env)).toEqual({ allowed: true, provider: "gemini", model: "gemini-2.5-flash" });
   });
+  it("allows local inference only when explicitly configured and keeps its model allowlisted", () => {
+    expect(resolveVisionPolicy("local", undefined, { VISION_PROVIDER: "local" })).toEqual({
+      allowed: true, provider: "local", model: "gemma3:4b",
+    });
+    expect(resolveVisionPolicy("local", undefined, { VISION_PROVIDER: "mock" })).toEqual({
+      allowed: false, reason: "provider_not_allowed",
+    });
+    expect(resolveVisionPolicy("local", "unapproved", { VISION_PROVIDER: "local" })).toEqual({
+      allowed: false, reason: "model_not_allowed",
+    });
+  });
   it("rejects invalid server provider configuration", () => {
     expect(resolveVisionPolicy("mock", undefined, { VISION_PROVIDER: "invalid" })).toEqual({ allowed: false, reason: "invalid_provider_config" });
   });

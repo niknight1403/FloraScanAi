@@ -3,18 +3,24 @@ import { DEFAULT_ANALYSIS_SETTINGS, type AnalysisSettings } from "./plant-analys
 import { normalizeApiEndpoint } from "./api-url";
 
 const SETTINGS_KEY = "florascan.settings.v1";
-const PROVIDERS = new Set<AnalysisSettings["provider"]>(["server", "openai", "gemini", "openrouter"]);
+const PROVIDERS = new Set<AnalysisSettings["provider"]>(["server", "mock", "local", "openai", "gemini", "openrouter"]);
 
 export async function loadAnalysisSettings(): Promise<AnalysisSettings> {
   const raw = await AsyncStorage.getItem(SETTINGS_KEY);
   if (!raw) return DEFAULT_ANALYSIS_SETTINGS;
   try {
     const value = JSON.parse(raw) as Omit<Partial<AnalysisSettings>, "provider"> & { provider?: string };
-    const legacyMock = value.provider === "mock";
+    const provider = value.provider === "mock"
+      ? DEFAULT_ANALYSIS_SETTINGS.provider
+      : value.provider && PROVIDERS.has(value.provider as AnalysisSettings["provider"])
+        ? value.provider as AnalysisSettings["provider"]
+        : DEFAULT_ANALYSIS_SETTINGS.provider;
     return {
       apiEndpoint: typeof value.apiEndpoint === "string" ? value.apiEndpoint : DEFAULT_ANALYSIS_SETTINGS.apiEndpoint,
-      provider: value.provider && PROVIDERS.has(value.provider as AnalysisSettings["provider"]) ? value.provider as AnalysisSettings["provider"] : "server",
-      model: legacyMock ? "" : typeof value.model === "string" ? value.model : DEFAULT_ANALYSIS_SETTINGS.model,
+      provider,
+      model: value.provider === "mock"
+        ? DEFAULT_ANALYSIS_SETTINGS.model
+        : typeof value.model === "string" ? value.model : DEFAULT_ANALYSIS_SETTINGS.model,
     };
   } catch {
     return DEFAULT_ANALYSIS_SETTINGS;

@@ -1,7 +1,8 @@
-/** Server-side allowlist for paid provider requests. Not a quota or authentication system. */
-export type VisionProvider = "mock" | "openai" | "gemini" | "openrouter";
+/** Server-side provider allowlist. This is not a quota or authentication system. */
+export type VisionProvider = "mock" | "local" | "openai" | "gemini" | "openrouter";
 export type LiveVisionProvider = Exclude<VisionProvider, "mock">;
 export const DEFAULT_MODELS: Record<LiveVisionProvider, string> = {
+  local: "gemma3:4b",
   openai: "gpt-4o-mini",
   gemini: "gemini-2.5-flash",
   openrouter: "google/gemini-2.5-flash",
@@ -16,7 +17,7 @@ function csv(value: string | undefined): string[] {
   return (value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
 }
 function isProvider(value: string): value is VisionProvider {
-  return value === "mock" || value === "openai" || value === "gemini" || value === "openrouter";
+  return value === "mock" || value === "local" || value === "openai" || value === "gemini" || value === "openrouter";
 }
 
 export function resolveVisionPolicy(

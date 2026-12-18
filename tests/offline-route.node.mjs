@@ -14,6 +14,7 @@ async function makeRoute() {
   const modules = {
     multer: { default: multer },
     '@shared/plant-analysis': { AnalyzePlantRequestSchema: { safeParse: data => ({ success:true, data }) } },
+    './image-mime': { detectImageMime: buffer => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff ? 'image/jpeg' : undefined },
     './vision-adapter': { analyzePlantWithVision: async (...args) => { adapterCalls.push(args); return {mode:'live'}; } },
     './vision-policy': { resolveVisionPolicy },
   };
