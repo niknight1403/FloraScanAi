@@ -29,15 +29,19 @@ jobs:
       - name: Check targeted advisories and capture the exact manifest
         timeout-minutes: 8
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          COREPACK_ENABLE_PROJECT_SPEC: '0'
+          COREPACK_ENABLE_AUTO_PIN: '0'
         run: |
           set -eu
           ulimit -c 0
+          test "$(corepack pnpm@11.25.0 --version)" = 11.25.0
           mkdir evidence
-          corepack pnpm audit --prod --json > evidence/audit.json || test -s evidence/audit.json
+          sha256sum package.json pnpm-lock.yaml > /tmp/flora-audit-input.sha
+          corepack pnpm@11.25.0 audit --prod --json > evidence/audit.json || test -s evidence/audit.json
+          sha256sum -c /tmp/flora-audit-input.sha
           node <<'JS'
           const d = require("./evidence/audit.json");
-          if (!d.metadata || !d.advisories) throw Error("No usable audit result");
+          if (!d.metadata?.vulnerabilities || !d.advisories || !(d.metadata.totalDependencies > 0)) {\n            throw Error("No usable production audit result: " + JSON.stringify(d.error ?? { metadata: d.metadata }).slice(0, 500));\n          }
           const targeted = new Set(["axios", "zod", "@trpc/server", "mysql2", "drizzle-orm", "shell-quote"]);
           for (const a of Object.values(d.advisories)) {
             if (a.severity === "critical" || a.severity === "high" && targeted.has(a.module_name)) throw Error(`Open targeted advisory: ${a.github_advisory_id}`);
