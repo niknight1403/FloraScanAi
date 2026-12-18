@@ -117,3 +117,25 @@ nichts schneiden. Ein Bildscore ist keine Diagnose und ersetzt keine Prüfung
 an der Pflanze. Für die Bildanalyse muss weiterhin ein Vision-Anbieter
 eingerichtet sein. Neue Clients fordern das zusätzliche Profil an; bestehende
 Clients erhalten das bisherige Antwortformat.
+
+### Android per USB verbinden (ohne öffentliches Hosting)
+
+Auf deinem Rechner sind Node.js/Corepack, Android Platform Tools (`adb`) und ein
+lokaler Ollama-Dienst nötig. Verbinde dein Android-Gerät per USB, aktiviere
+USB-Debugging für deinen eigenen Rechner und bestätige den Verbindungsdialog.
+Installiere ein bildfähiges Modell, etwa mit `ollama pull gemma3:4b`. Dann im
+Repository:
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm local:android
+```
+
+Der lokale Start prüft ADB und die gemeldete Bildfähigkeit des Modells, startet
+die FloraScan-API ausschließlich auf Loopback und richtet die USB-Weiterleitung
+ein, ohne vorhandene Portzuordnungen zu überschreiben. Erst danach in der App
+unter **Setup → Serveradresse** `http://127.0.0.1:3000` eingeben, den
+Server-Standard wählen, die Verbindung prüfen und speichern. Rechner, Server
+und USB-Verbindung müssen beim Scan aktiv sein. Die Erreichbarkeitsprüfung
+sendet keine Fotos und ist kein Nachweis der Erkennungsqualität.

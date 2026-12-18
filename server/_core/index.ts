@@ -39,7 +39,8 @@ async function startServer() {
   );
 
   const port = parseInt(process.env.PORT || "3000");
-  server.listen(port, () => {
+  const host = process.env.FLORASCAN_LOCAL_ONLY === "1" ? "127.0.0.1" : undefined;
+  server.listen(port, host, () => {
     console.log("[api] server listening");
   });
 }

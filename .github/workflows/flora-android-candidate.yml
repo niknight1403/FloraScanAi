@@ -2,7 +2,7 @@ name: FloraScan Android candidate
 
 on:
   push:
-    branches: [dot/florascan-android-rc, dot/florascan-cannabis-review]
+    branches: [dot/florascan-android-rc, dot/florascan-cannabis-review, dot/florascan-local-android]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,9 @@ jobs:
           corepack pnpm test
           node --experimental-vm-modules --test tests/*.node.mjs
           corepack pnpm build
+      - name: Verify local Android setup and loopback binding
+        if: github.ref == 'refs/heads/dot/florascan-local-android'
+        run: node scripts/check-local-android.mjs
       - name: Export web build
         run: |
           corepack pnpm exec expo export --platform web
