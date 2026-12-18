@@ -28,7 +28,7 @@ export const PlantContextSchema = z
   .strict();
 
 export const AnalyzePlantRequestSchema = PlantContextSchema.extend({
-  provider: z.enum(["mock", "openai", "gemini", "openrouter"]).optional(),
+  provider: z.enum(["mock", "local", "openai", "gemini", "openrouter"]).optional(),
   model: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
