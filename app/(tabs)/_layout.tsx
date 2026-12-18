@@ -46,8 +46,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="community"
         options={{
-          title: "Community",
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="forum" color={color as string} />,
+          title: "Wissen",
+          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="menu-book" color={color as string} />,
         }}
       />
       <Tabs.Screen

@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import * as SQLite from "expo-sqlite";
 import { makeSafeFallback, normalizeStoredPlantAnalysis, type PlantAnalysis, type PlantContext } from "@shared/plant-analysis";
-import { getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
 
 export type CapturedAngle = {
   angle: "canopy" | "node" | "leaf";
@@ -13,8 +12,8 @@ export type CapturedAngle = {
 export type PlantRecord = {
   id: string;
   name: string;
-  stage: "seedling" | "veg" | "flower";
-  strainType: "auto" | "photo";
+  stage: "seedling" | "veg" | "flower" | "unknown";
+  strainType: "auto" | "photo" | "unknown";
   createdAt: string;
   isDemo?: boolean;
 };
@@ -65,28 +64,8 @@ function makeId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function createSeed(): JournalData {
-  const now = new Date();
-  now.setDate(now.getDate() - 1);
-  const plant: PlantRecord = {
-    id: "demo-plant-luna",
-    name: "Luna",
-    stage: "veg",
-    strainType: "photo",
-    createdAt: now.toISOString(),
-    isDemo: true,
-  };
-  const scan: ScanRecord = {
-    id: "demo-scan-first-look",
-    plantId: plant.id,
-    createdAt: now.toISOString(),
-    photos: [],
-    analysis: getDemoPlantAnalysis(),
-    context: { stage: "veg", medium: "soil", strain_type: "photo", week: 4 },
-    completedActions: [],
-    isDemo: true,
-  };
-  return { plants: [plant], scans: [scan] };
+function createEmptyJournal(): JournalData {
+  return { plants: [], scans: [] };
 }
 
 function readStoredAnalysis(value: unknown): PlantAnalysis {
@@ -108,24 +87,59 @@ function normalizeJournalData(value: unknown): JournalData {
   };
 }
 
-async function getWebData(): Promise<JournalData> {
+async function getWebData(preserveOriginal = false, seedIfMissing = false): Promise<JournalData> {
   const raw = await AsyncStorage.getItem(WEB_JOURNAL_KEY);
-  if (!raw) {
-    const seed = createSeed();
-    await AsyncStorage.setItem(WEB_JOURNAL_KEY, JSON.stringify(seed));
-    return seed;
+  if (raw === null) {
+    if (!seedIfMissing) throw new Error("Das lokale Journal ist nicht mehr vorhanden. Bitte sichere vorhandene Browserdaten und lade die App neu.");
+    const empty = createEmptyJournal();
+    await AsyncStorage.setItem(WEB_JOURNAL_KEY, JSON.stringify(empty));
+    return empty;
   }
   try {
-    return normalizeJournalData(JSON.parse(raw));
+    const data: unknown = JSON.parse(raw);
+    const normalized = normalizeJournalData(data);
+    // Read views apply current guardrails; writes preserve original scan JSON.
+    return preserveOriginal ? data as JournalData : normalized;
   } catch {
-    const seed = createSeed();
-    await AsyncStorage.setItem(WEB_JOURNAL_KEY, JSON.stringify(seed));
-    return seed;
+    // Never overwrite unreadable journal data. Recovery must be deliberate.
+    throw new Error("Das lokale Journal ist nicht lesbar. Die gespeicherten Daten wurden nicht überschrieben. Bitte sichere die Browserdaten und kontaktiere den Support.");
   }
 }
 
 async function setWebData(data: JournalData) {
   await AsyncStorage.setItem(WEB_JOURNAL_KEY, JSON.stringify(data));
+}
+
+/** Explicit user-triggered recovery export; does not initialize, parse, or change stored data. */
+export async function getRawWebJournalForExport(): Promise<string | null> {
+  if (Platform.OS !== "web") throw new Error("Der Rohdatenexport ist nur im Browser verfügbar.");
+  return AsyncStorage.getItem(WEB_JOURNAL_KEY);
+}
+
+type WebLocks = { request<T>(name: string, callback: () => Promise<T>): Promise<T> };
+function webLocks(): WebLocks | undefined {
+  return (globalThis as { navigator?: { locks?: WebLocks } }).navigator?.locks;
+}
+export function hasCrossTabJournalLock(): boolean {
+  return Platform.OS === "web" && typeof webLocks()?.request === "function";
+}
+function withWebJournalLock<T>(operation: () => Promise<T>): Promise<T> {
+  const locks = webLocks();
+  return locks && typeof locks.request === "function"
+    ? locks.request(WEB_JOURNAL_KEY, operation)
+    : operation();
+}
+
+// Queue within this runtime; Web Locks also coordinate cooperating tabs of this origin.
+let webMutationQueue: Promise<void> = Promise.resolve();
+function updateWebData(update: (data: JournalData) => JournalData): Promise<void> {
+  const operation = webMutationQueue.then(() => withWebJournalLock(async () => {
+    const data = await getWebData(true);
+    await setWebData(update(data));
+  }));
+  // A failed operation must not poison the queue or prevent later attempts.
+  webMutationQueue = operation.catch(() => undefined);
+  return operation;
 }
 
 async function getDatabase() {
@@ -135,29 +149,19 @@ async function getDatabase() {
 
 export async function initializeJournal() {
   if (!initPromise) {
-    initPromise = (async () => {
+    const initializing = (async () => {
       if (Platform.OS === "web") {
-        await getWebData();
+        await withWebJournalLock(() => getWebData(false, true));
         return;
       }
       const db = await getDatabase();
       await db.execAsync(SCHEMA);
-      const existing = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM plants");
-      if (!existing?.count) {
-        const seed = createSeed();
-        const plant = seed.plants[0]!;
-        const scan = seed.scans[0]!;
-        await db.runAsync(
-          "INSERT INTO plants (id, name, stage, strain_type, created_at, is_demo) VALUES (?, ?, ?, ?, ?, 1)",
-          plant.id, plant.name, plant.stage, plant.strainType, plant.createdAt,
-        );
-        await db.runAsync(
-          "INSERT INTO scans (id, plant_id, created_at, photos_json, analysis_json, context_json, completed_actions_json, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-          scan.id, scan.plantId, scan.createdAt, JSON.stringify(scan.photos), JSON.stringify(scan.analysis),
-          JSON.stringify(scan.context), JSON.stringify(scan.completedActions),
-        );
-      }
+
     })();
+    initPromise = initializing.catch((error: unknown) => {
+      initPromise = null;
+      throw error;
+    });
   }
   return initPromise;
 }
@@ -195,16 +199,19 @@ export async function listPlants(): Promise<PlantRecord[]> {
   return rows.map(rowToPlant);
 }
 
-export async function createPlant(name: string, stage: PlantRecord["stage"] = "veg") {
+export async function createPlant(
+  name: string,
+  stage: PlantRecord["stage"] = "unknown",
+  strainType: PlantRecord["strainType"] = "unknown",
+) {
   await initializeJournal();
   const trimmedName = name.trim().slice(0, 60);
   if (!trimmedName) throw new Error("Gib einen Pflanzennamen ein.");
   const plant: PlantRecord = {
-    id: makeId("plant"), name: trimmedName, stage, strainType: "photo", createdAt: new Date().toISOString(),
+    id: makeId("plant"), name: trimmedName, stage, strainType, createdAt: new Date().toISOString(),
   };
   if (Platform.OS === "web") {
-    const data = await getWebData();
-    await setWebData({ ...data, plants: [...data.plants, plant] });
+    await updateWebData((data) => ({ ...data, plants: [...data.plants, plant] }));
   } else {
     const db = await getDatabase();
     await db.runAsync(
@@ -228,8 +235,7 @@ export async function saveScan(
     isDemo: analysis.mode === "fixture",
   };
   if (Platform.OS === "web") {
-    const data = await getWebData();
-    await setWebData({ ...data, scans: [scan, ...data.scans] });
+    await updateWebData((data) => ({ ...data, scans: [scan, ...data.scans] }));
   } else {
     const db = await getDatabase();
     await db.runAsync(
@@ -289,14 +295,15 @@ export async function getPlantDetail(plantId: string): Promise<PlantDetail | nul
 export async function setActionCompleted(scanId: string, actionId: string, completed: boolean) {
   await initializeJournal();
   if (Platform.OS === "web") {
-    const data = await getWebData();
-    const scans = data.scans.map((scan) => {
-      if (scan.id !== scanId) return scan;
-      const set = new Set(scan.completedActions);
-      if (completed) set.add(actionId); else set.delete(actionId);
-      return { ...scan, completedActions: [...set] };
+    await updateWebData((data) => {
+      const scans = data.scans.map((scan) => {
+        if (scan.id !== scanId) return scan;
+        const set = new Set(scan.completedActions);
+        if (completed) set.add(actionId); else set.delete(actionId);
+        return { ...scan, completedActions: [...set] };
+      });
+      return { ...data, scans };
     });
-    await setWebData({ ...data, scans });
     return;
   }
   const db = await getDatabase();

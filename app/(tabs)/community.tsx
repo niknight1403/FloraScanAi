@@ -3,7 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { BrandHeader, ChoiceChip, Flora, Page, SectionTitle, StatusBadge, Surface } from "@/components/flora-ui";
 
-type CommunitySection = "start" | "news" | "forum";
+type CommunitySection = "start" | "news";
 
 const NEWS = [
   {
@@ -24,29 +24,23 @@ const NEWS = [
   },
 ];
 
-const SAMPLE_THREADS = [
-  { topic: "Erste Woche", title: "Woran erkenne ich, ob mein Foto scharf genug ist?", replies: 8, label: "ANFÄNGERFRAGE" },
-  { topic: "Pflanzenjournal", title: "Welche Beobachtungen notiert ihr bei jedem Scan?", replies: 5, label: "AUSTAUSCH" },
-  { topic: "NRW & Regeln", title: "Welche offiziellen Stellen veröffentlicht ihr Updates?", replies: 3, label: "QUELLEN" },
-];
-
 export default function CommunityScreen() {
   const [section, setSection] = useState<CommunitySection>("start");
+  const [linkError, setLinkError] = useState("");
   return (
     <Page>
-      <BrandHeader eyebrow="LERNEN · NRW · AUSTAUSCH" title="Grow-Kreis" />
+      <BrandHeader eyebrow="LERNEN · QUELLEN" title="Wissen" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.headline}>Gut anfangen. Ruhig weiterlernen.</Text>
-        <Text style={styles.subheadline}>Einfache Erklärungen, belegte Quellen und ein respektvoller Austausch.</Text>
+        <Text style={styles.subheadline}>Einfache Erklärungen und Links zu externen Quellen.</Text>
         <View style={styles.tabs}>
           <ChoiceChip label="Start" selected={section === "start"} onPress={() => setSection("start")} />
-          <ChoiceChip label="News NRW" selected={section === "news"} onPress={() => setSection("news")} />
-          <ChoiceChip label="Forum" selected={section === "forum"} onPress={() => setSection("forum")} />
+          <ChoiceChip label="Quellen" selected={section === "news"} onPress={() => setSection("news")} />
         </View>
 
         {section === "start" ? <BeginnerPath onOpenNews={() => setSection("news")} /> : null}
-        {section === "news" ? <NewsFeed /> : null}
-        {section === "forum" ? <ForumPreview /> : null}
+        {section === "news" ? <NewsFeed onError={() => setLinkError("Der Link konnte nicht geöffnet werden.")} /> : null}
+        {linkError ? <Text style={styles.sectionFootnote} accessibilityRole="alert">{linkError}</Text> : null}
         <Text style={styles.footer}>Pflanzenhinweise sind keine Rechtsberatung. Für verbindliche Regeln immer die amtliche Gesetzesfassung prüfen.</Text>
       </ScrollView>
     </Page>
@@ -87,16 +81,16 @@ function BeginnerPath({ onOpenNews }: { onOpenNews: () => void }) {
   );
 }
 
-function NewsFeed() {
+function NewsFeed({ onError }: { onError: () => void }) {
   return (
     <>
       <View style={styles.newsNotice}>
         <MaterialIcons name="verified" size={17} color={Flora.green} />
-        <Text style={styles.newsNoticeText}>Quellen sind datiert und verlinkt. Gesetzesänderungen werden nicht aus Community-Beiträgen abgeleitet.</Text>
+        <Text style={styles.newsNoticeText}>Externe Quellen öffnen sich außerhalb der App. Angaben können sich ändern; die jeweils aktuelle Originalquelle prüfen.</Text>
       </View>
       <SectionTitle title="NRW & Recht" caption="Quellen zum Nachlesen" />
       {NEWS.map((item) => (
-        <Pressable key={item.url} onPress={() => void Linking.openURL(item.url)} accessibilityRole="link">
+        <Pressable key={item.url} onPress={() => { void Linking.openURL(item.url).catch(onError); }} accessibilityRole="link">
           <Surface style={styles.newsCard}>
             <View style={styles.newsTop}><StatusBadge label={item.tag} tone={item.source.includes("amtliche") ? "green" : "amber"} /><MaterialIcons name="open-in-new" size={17} color={Flora.muted} /></View>
             <Text style={styles.newsTitle}>{item.title}</Text>
@@ -105,33 +99,7 @@ function NewsFeed() {
           </Surface>
         </Pressable>
       ))}
-      <Text style={styles.sectionFootnote}>Derzeit verlinkt FloraScan verifizierte Quellen, statt einen nicht aktualisierten Live-News-Feed vorzutäuschen.</Text>
-    </>
-  );
-}
-
-function ForumPreview() {
-  return (
-    <>
-      <View style={styles.forumBanner}>
-        <MaterialIcons name="forum" size={18} color={Flora.amber} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.forumBannerTitle}>Forum-Vorschau</Text>
-          <Text style={styles.forumBannerCopy}>Diese Beiträge sind Beispieldaten. Sie werden nicht veröffentlicht und sind kein echter Austausch zwischen Nutzer:innen.</Text>
-        </View>
-      </View>
-      <SectionTitle title="Gespräche für Einsteiger:innen" caption="Beispielthemen" />
-      {SAMPLE_THREADS.map((thread) => (
-        <Surface key={thread.title} style={styles.threadCard}>
-          <View style={styles.threadTop}><StatusBadge label={thread.label} tone="neutral" /><Text style={styles.threadTopic}>{thread.topic}</Text></View>
-          <Text style={styles.threadTitle}>{thread.title}</Text>
-          <View style={styles.threadFooter}><MaterialIcons name="chat-bubble-outline" size={14} color={Flora.muted} /><Text style={styles.threadReplies}>{thread.replies} Beispielantworten</Text></View>
-        </Surface>
-      ))}
-      <View style={styles.moderationNote}>
-        <MaterialIcons name="shield" size={17} color={Flora.green} />
-        <Text style={styles.moderationText}>Vor dem Live-Start braucht das Forum Konten, Melden/Blockieren und Moderation. Keine Kauf-/Verkaufsangebote oder Weitergabe von Standortdaten.</Text>
-      </View>
+      <Text style={styles.sectionFootnote}>Diese Quellenliste ist kein automatisch aktualisierter Nachrichtenfeed.</Text>
     </>
   );
 }

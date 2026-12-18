@@ -135,11 +135,10 @@ describe("Plant analysis Zod contract", () => {
 });
 
 describe("Vision adapter", () => {
-  it("serves a clearly labeled fixture without an API key", async () => {
+  it("returns only a safe fallback when no live provider is selected", async () => {
     const result = await analyzePlantWithVision([], {}, "mock");
-    expect(result.mode).toBe("fixture");
-    expect(result.disclaimer).toContain("Beispielanalyse");
-    expect(result.actionable_recommendations.length).toBeGreaterThan(0);
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.actionable_recommendations.map((item) => item.type)).toEqual(["wait"]);
   });
 
   it("falls back safely when a live provider key is missing", async () => {
