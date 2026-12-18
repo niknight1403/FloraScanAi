@@ -1,3 +1,4 @@
+import { checkServerHealth } from "@/lib/server-health";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -6,8 +7,8 @@ import { DEFAULT_ANALYSIS_SETTINGS, type AnalysisSettings } from "@/lib/plant-an
 import { loadAnalysisSettings, saveAnalysisSettings } from "@/lib/app-settings";
 
 const PROVIDERS: { id: AnalysisSettings["provider"]; label: string; model: string }[] = [
-  { id: "mock", label: "Mock / Demo", model: "fixture" },
-  { id: "local", label: "Lokal am Server", model: "gemma3:4b" },
+  { id: "server", label: "Serverstandard", model: "" },
+  { id: "local", label: "Lokal am Server", model: "" },
   { id: "openai", label: "OpenAI Vision", model: "gpt-4o-mini" },
   { id: "gemini", label: "Gemini Vision", model: "gemini-2.5-flash" },
   { id: "openrouter", label: "OpenRouter", model: "google/gemini-2.5-flash" },
@@ -16,8 +17,30 @@ const PROVIDERS: { id: AnalysisSettings["provider"]; label: string; model: strin
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<AnalysisSettings>(DEFAULT_ANALYSIS_SETTINGS);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(() => { void loadAnalysisSettings().then(setSettings); }, []);
+  const [checking, setChecking] = useState(false);
+  const [health, setHealth] = useState<{ endpoint: string; ok: boolean } | null>(null);
+  const reachable = health?.endpoint === settings.apiEndpoint ? health.ok : undefined;
+  const serverControlsModel = settings.provider === "local" || settings.provider === "server";
+
+  const check = async () => {
+    const endpoint = settings.apiEndpoint;
+    setChecking(true);
+    setHealth(null);
+    try {
+      await checkServerHealth(endpoint);
+      setHealth({ endpoint, ok: true });
+    } catch {
+      setHealth({ endpoint, ok: false });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAnalysisSettings().then(setSettings).catch(() => setError("Einstellungen konnten nicht geladen werden."));
+  }, []);
 
   const updateProvider = (provider: AnalysisSettings["provider"]) => {
     const info = PROVIDERS.find((item) => item.id === provider)!;
@@ -26,8 +49,14 @@ export default function SettingsScreen() {
   };
 
   const save = async () => {
-    await saveAnalysisSettings(settings);
-    setSaved(true);
+    try {
+      await saveAnalysisSettings(settings);
+      setSaved(true);
+      setError("");
+    } catch {
+      setSaved(false);
+      setError("Einstellungen konnten nicht gespeichert werden. Prüfe die Server-URL (HTTPS, ohne Zugangsdaten oder Query) und den lokalen Speicher.");
+    }
   };
 
   return (
@@ -40,12 +69,12 @@ export default function SettingsScreen() {
         </View>
 
         <Surface style={styles.statusCard}>
-          <View style={styles.statusIcon}><MaterialIcons name={settings.provider === "mock" ? "science" : "hub"} size={20} color={settings.provider === "mock" ? Flora.amber : Flora.green} /></View>
+          <View style={styles.statusIcon}><MaterialIcons name="hub" size={20} color={reachable ? Flora.green : Flora.amber} /></View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.statusTitle}>{settings.provider === "mock" ? "Fixture-Modus aktiv" : "Live-Provider ausgewählt"}</Text>
-            <Text style={styles.statusCopy}>{settings.provider === "mock" ? "Beispielanalysen sind klar als Demo markiert." : settings.provider === "local" ? "Fotos gehen an deinen FloraScan-Server. Dort muss ein lokales Bildmodell laufen. Kein Cloud-Fallback." : "Der Server benötigt einen Provider-Schlüssel, bevor Live-Bildanalysen verfügbar sind."}</Text>
+            <Text style={styles.statusTitle}>{reachable ? "Server erreichbar" : reachable === false ? "Serverprüfung fehlgeschlagen" : "Verbindung ungeprüft"}</Text>
+            <Text style={styles.statusCopy}>{reachable === false ? "Prüfe die Adresse. Auf dem Handy bezeichnet localhost das Handy selbst." : "Der Verbindungstest sendet keine Fotos. Erst ein echter Scan prüft das Bildmodell."}</Text>
           </View>
-          <StatusBadge label={settings.provider === "mock" ? "DEMO" : "API"} tone={settings.provider === "mock" ? "amber" : "green"} />
+          <StatusBadge label={checking ? "…" : "API"} tone={reachable ? "green" : "neutral"} />
         </Surface>
 
         <View style={styles.section}>
@@ -54,7 +83,7 @@ export default function SettingsScreen() {
             <Text style={styles.fieldLabel}>SERVER-URL</Text>
             <TextInput
               value={settings.apiEndpoint}
-              onChangeText={(value) => { setSettings((current) => ({ ...current, apiEndpoint: value })); setSaved(false); }}
+              onChangeText={(value) => { setSettings((current) => ({ ...current, apiEndpoint: value })); setHealth(null); setSaved(false); }}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -62,7 +91,8 @@ export default function SettingsScreen() {
               placeholderTextColor={Flora.dim}
               style={styles.input}
             />
-            <Text style={styles.hint}>Der App-Server ergänzt automatisch `/api/analyze-plant`.</Text>
+            <Text style={styles.hint}>Gib die Basisadresse ohne /api/analyze-plant ein.</Text>
+            <FloraButton label={checking ? "Prüfe Server…" : "Verbindung prüfen"} icon="wifi" disabled={checking} onPress={() => void check()} />
           </Surface>
         </View>
 
@@ -79,16 +109,16 @@ export default function SettingsScreen() {
           <Surface style={[styles.fieldCard, { marginTop: 12 }]}>
             <Text style={styles.fieldLabel}>MODELL-ID</Text>
             <TextInput
-              value={settings.provider === "local" ? "Serverkonfiguration" : settings.model}
+              value={serverControlsModel ? "Serverkonfiguration" : settings.model}
               onChangeText={(value) => { setSettings((current) => ({ ...current, model: value })); setSaved(false); }}
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={PROVIDERS.find((item) => item.id === settings.provider)?.model}
               placeholderTextColor={Flora.dim}
               style={styles.input}
-              editable={settings.provider !== "mock" && settings.provider !== "local"}
+              editable={!serverControlsModel}
             />
-            <Text style={styles.hint}>{settings.provider === "mock" ? "Fixture-Antwort ohne API-Aufruf und ohne Credits." : settings.provider === "local" ? "Das Bildmodell wird am Server festgelegt." : "Nur eine Modell-ID eingeben, die für den Server-Key freigeschaltet ist."}</Text>
+            <Text style={styles.hint}>{serverControlsModel ? "Das Bildmodell wird am Server festgelegt." : "Nur eine Modell-ID eingeben, die für den Server-Key freigeschaltet ist."}</Text>
           </Surface>
         </View>
 
@@ -96,10 +126,11 @@ export default function SettingsScreen() {
           <MaterialIcons name="lock-outline" size={18} color={Flora.green} />
           <View style={{ flex: 1 }}>
             <Text style={styles.secretTitle}>Schlüssel gehören ins Backend</Text>
-            <Text style={styles.secretCopy}>Für Live-Analysen muss der Betreiber den passenden Vision-Key als Server-Secret konfigurieren. FloraScan speichert keine API-Keys auf dem Gerät.</Text>
+            <Text style={styles.secretCopy}>Lokale Modelle laufen auf deinem Server. Cloud-Anbieter benötigen dort einen API-Schlüssel. FloraScan speichert keine API-Keys auf dem Gerät.</Text>
           </View>
         </View>
 
+        {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
         <FloraButton label={saved ? "Einstellungen gespeichert" : "Einstellungen speichern"} icon={saved ? "check-circle" : "save"} onPress={() => void save()} />
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Über FloraScan AI</Text>
@@ -124,6 +155,7 @@ const styles = StyleSheet.create({
   fieldCard: { padding: 13 },
   fieldLabel: { color: Flora.dim, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginBottom: 8 },
   input: { minHeight: 47, borderRadius: 12, borderWidth: 1, borderColor: Flora.line, backgroundColor: "#070C12", color: Flora.text, paddingHorizontal: 12, fontSize: 12 },
+  error: { color: "#FFD0D0", fontSize: 12, lineHeight: 18, marginBottom: 12 },
   hint: { color: Flora.dim, fontSize: 10, lineHeight: 15, marginTop: 8 },
   providerList: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   secretCallout: { flexDirection: "row", gap: 10, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#275640", backgroundColor: "#0C1713", marginVertical: 22 },

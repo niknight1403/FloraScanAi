@@ -79,6 +79,8 @@ export const CUTTING_ACTION_TYPES = new Set([
 
 /** A cannabis-specific result is accepted only with a high-confidence, explicit identity assessment. */
 export function enforceCannabisIdentityGuardrail(result: PlantAnalysis): PlantAnalysis {
+  // A result that already is a safe fallback keeps its more specific reason.
+  if (result.mode === "safe_fallback") return result;
   const identityIsSupported =
     result.plant_identification_confidence >= 0.8 &&
     result.plant_identification_evidence.length > 0;
@@ -192,3 +194,97 @@ export function normalizeStoredPlantAnalysis(value: unknown): PlantAnalysis {
   const identityChecked = enforceCannabisIdentityGuardrail(confidenceChecked);
   return enforcePlantSexGuardrail(identityChecked);
 }
+
+/**
+ * Provider models, especially small local ones, frequently return near-miss JSON: enum unions
+ * copied verbatim ("cannabis|not_cannabis"), numbers as strings or missing optional arrays.
+ * This coercion maps such output onto the contract with conservative defaults so that a single
+ * cosmetic deviation does not discard an otherwise usable, evidence-backed observation.
+ * Anything still outside the contract is rejected by the schema parse below.
+ */
+export function coerceProviderAnalysis(raw: unknown): PlantAnalysis {
+  const source = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+
+  const pickEnum = (value: unknown, allowed: readonly string[], fallback: string) => {
+    if (typeof value !== "string") return fallback;
+    const normalize = (input: string) => input.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    const direct = normalize(value);
+    if (allowed.includes(direct)) return direct;
+    const parts = value.split(/[|/,;]+/).map(normalize).filter(Boolean);
+    const matches = allowed.filter((option) => parts.includes(option));
+    return matches.length === 1 ? matches[0] : fallback;
+  };
+
+  const boundedNumber = (value: unknown, min: number, max: number, fallback: number) => {
+    const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(",", ".")) : Number.NaN;
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+
+  const stringList = (value: unknown, limit: number, maxLength: number) => {
+    const list = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+    return list
+      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((item) => item.trim().slice(0, maxLength))
+      .slice(0, limit);
+  };
+
+  const recommendations = (Array.isArray(source.actionable_recommendations) ? source.actionable_recommendations : [])
+    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .slice(0, 12)
+    .map((item, index) => {
+      const type = pickEnum(item.type, [...RecommendationTypeSchema.options], "wait");
+      const steps = stringList(item.step_by_step, 8, 240);
+      const title = typeof item.title === "string" ? item.title.trim().slice(0, 120) : "";
+      const whyVisible = typeof item.why_visible === "string" ? item.why_visible.trim().slice(0, 400) : "";
+      if (!title || !whyVisible || steps.length === 0) return null;
+      return {
+        id: typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 80) : `provider-action-${index + 1}`,
+        type,
+        priority: pickEnum(item.priority, [...PrioritySchema.options], "medium"),
+        title,
+        why_visible: whyVisible,
+        step_by_step: steps,
+        risk_level: pickEnum(item.risk_level, [...RiskLevelSchema.options], "moderate"),
+        wait_conditions: stringList(item.wait_conditions, 6, 240),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const candidate = {
+    growth_stage_estimate: pickEnum(source.growth_stage_estimate, [...GrowthStageSchema.options], "unknown"),
+    confidence: boundedNumber(source.confidence, 0, 1, 0),
+    plant_identification: pickEnum(source.plant_identification, [...PlantIdentificationSchema.options], "uncertain"),
+    plant_identification_confidence: boundedNumber(source.plant_identification_confidence, 0, 1, 0),
+    plant_identification_evidence: stringList(source.plant_identification_evidence, 6, 240),
+    plant_sex_estimate: pickEnum(source.plant_sex_estimate, [...PlantSexEstimateSchema.options], "undetermined"),
+    sex_confidence: boundedNumber(source.sex_confidence, 0, 1, 0),
+    sex_evidence: stringList(source.sex_evidence, 6, 240),
+    sex_evidence_codes: stringList(source.sex_evidence_codes, 2, 60)
+      .map((code) => pickEnum(code, [...SexEvidenceCodeSchema.options], ""))
+      .filter((code): code is "female_pistils" | "male_pollen_sacs" => code === "female_pistils" || code === "male_pollen_sacs"),
+    health_score: Math.round(boundedNumber(source.health_score, 0, 100, 50)),
+    actionable_recommendations: recommendations,
+    visual_findings: stringList(source.visual_findings, 16, 240),
+    disclaimer:
+      typeof source.disclaimer === "string" && source.disclaimer.trim().length >= 20
+        ? source.disclaimer.trim().slice(0, 700)
+        : "Wahrscheinlichkeitsbasierte Bildhinweise, keine medizinische Beratung. Maßnahmen nur im Rahmen der örtlichen Gesetze umsetzen.",
+    mode: "live" as const,
+  };
+
+  return PlantAnalysisResponseSchema.parse(candidate);
+}
+
+/**
+ * Provider-facing JSON schema for structured output. Providers that support it are asked for this
+ * schema directly, which keeps small local models inside the contract; others use plain JSON mode.
+ */
+export const PLANT_ANALYSIS_JSON_SCHEMA: Record<string, unknown> | undefined = (() => {
+  try {
+    const generated = z.toJSONSchema(PlantAnalysisResponseSchema, { io: "output" }) as Record<string, unknown>;
+    const { $schema: _schema, ...rest } = generated;
+    return { ...rest, properties: { ...(rest.properties as Record<string, unknown>), mode: { const: "live" } } };
+  } catch {
+    return undefined;
+  }
+})();

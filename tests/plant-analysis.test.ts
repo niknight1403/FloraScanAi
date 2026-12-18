@@ -196,13 +196,12 @@ describe("Vision adapter", () => {
     expect(result.actionable_recommendations.map(item => item.type)).toEqual(["wait"]);
   });
 
-  it("serves a clearly labeled fixture without an API key", async () => {
+  it("does not serve demo fixture data from the server mock provider", async () => {
     const result = await analyzePlantWithVision([], {}, "mock");
-    expect(result.mode).toBe("fixture");
-    expect(result.disclaimer).toContain("Beispielanalyse");
-    expect(result.actionable_recommendations.length).toBeGreaterThan(0);
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.plant_identification).toBe("uncertain");
+    expect(result.actionable_recommendations.map((item) => item.type)).toEqual(["wait"]);
   });
-
   it("falls back safely when a live provider key is missing", async () => {
     delete process.env.VISION_OPENAI_API_KEY;
     delete process.env.VISION_API_KEY;
@@ -276,6 +275,14 @@ describe("Analysis API address safety", () => {
     expect(() => normalizeApiEndpoint("http://api.florascan.example", false)).toThrow();
     expect(normalizeApiEndpoint("http://192.168.1.23:3000", true)).toBe("http://192.168.1.23:3000");
     expect(() => normalizeApiEndpoint("http://192.168.1.23:3000", false)).toThrow();
+  });
+
+  it("keeps loopback HTTP usable in release builds while remote hosts stay HTTPS-only", () => {
+    expect(normalizeApiEndpoint("http://localhost:3000", false)).toBe("http://localhost:3000");
+    expect(normalizeApiEndpoint("http://127.0.0.1:3000/", false)).toBe("http://127.0.0.1:3000");
+    expect(normalizeApiEndpoint("http://10.0.2.2:3000", false)).toBe("http://10.0.2.2:3000");
+    expect(() => normalizeApiEndpoint("http://192.168.1.23:3000", false)).toThrow();
+    expect(() => normalizeApiEndpoint("http://api.florascan.example", false)).toThrow();
   });
 
   it("rejects credentials and query parameters in the configured API base", () => {

@@ -24,13 +24,20 @@ export default function PlantDetailScreen() {
   const router = useRouter();
   const [detail, setDetail] = useState<PlantDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    const value = await getPlantDetail(id);
-    setDetail(value);
-    setLoading(false);
+    try {
+      const value = await getPlantDetail(id);
+      setDetail(value);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
@@ -40,6 +47,7 @@ export default function PlantDetailScreen() {
   };
 
   if (loading) return <View style={styles.loading}><Text style={styles.loadingText}>Journal wird geladen …</Text></View>;
+  if (loadError) return <View style={styles.loading}><Text style={styles.loadingText}>Das Journal konnte nicht geladen werden. Bitte Daten nicht löschen.</Text><Pressable onPress={() => void refresh()}><Text style={styles.backText}>Erneut versuchen</Text></Pressable><Pressable onPress={() => router.back()}><Text style={styles.backText}>Zurück</Text></Pressable></View>;
   if (!detail) return <View style={styles.loading}><Text style={styles.loadingText}>Pflanzenprofil nicht gefunden.</Text><Pressable onPress={() => router.back()}><Text style={styles.backText}>Zurück</Text></Pressable></View>;
 
   const current = detail.scans[0];
@@ -60,7 +68,7 @@ export default function PlantDetailScreen() {
           <View style={styles.plantIcon}><MaterialIcons name="spa" size={25} color={Flora.green} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroTitle}>{detail.plant.name}</Text>
-            <Text style={styles.heroSub}>{stageLabel(detail.plant.stage)} · {detail.plant.strainType === "auto" ? "Autoflower" : "Photoperiodisch"}</Text>
+            <Text style={styles.heroSub}>{stageLabel(detail.plant.stage)} · {detail.plant.strainType === "auto" ? "Autoflower" : detail.plant.strainType === "photo" ? "Photoperiodisch" : "Sortentyp offen"}</Text>
           </View>
           {detail.plant.isDemo ? <StatusBadge label="DEMO-PROFIL" tone="amber" /> : null}
         </View>
@@ -126,7 +134,7 @@ function TimelineEntry({ scan, isLast, onToggle }: { scan: ScanRecord; isLast: b
         <View style={styles.entryHeader}>
           <View style={{ flex: 1 }}>
             <Text style={styles.entryDate}>{formatDate(scan.createdAt)}</Text>
-            <Text style={styles.entryContext}>{stageLabel(scan.context.stage ?? "veg")} · {scan.context.medium ?? "Medium offen"}{scan.context.week ? ` · Woche ${scan.context.week}` : ""}</Text>
+            <Text style={styles.entryContext}>{stageLabel(scan.context.stage ?? "unknown")} · {scan.context.medium ?? "Medium offen"}{scan.context.week ? ` · Woche ${scan.context.week}` : ""}</Text>
           </View>
           <StatusBadge label={scan.isDemo ? "BEISPIEL" : scan.analysis.mode === "live" ? "KI-HINWEIS" : "WARTEN"} tone={scan.isDemo ? "amber" : scan.analysis.mode === "live" ? "green" : "neutral"} />
         </View>
