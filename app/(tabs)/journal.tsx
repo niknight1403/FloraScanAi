@@ -1,15 +1,16 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { BrandHeader, Flora, FloraButton, Page, SectionTitle, StatusBadge, Surface } from "@/components/flora-ui";
-import { createPlant, listPlants, listRecentScans, type PlantRecord, type ScanWithPlant } from "@/lib/journal-store";
+import { BrandHeader, ChoiceChip, Flora, FloraButton, Page, SectionTitle, StatusBadge, Surface } from "@/components/flora-ui";
+import { createPlant, getRawWebJournalForExport, hasCrossTabJournalLock, listPlants, listRecentScans, type PlantRecord, type ScanWithPlant } from "@/lib/journal-store";
+import { journalAnalysisBadge } from "@/lib/analysis-display";
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString("de-DE", { day: "2-digit", month: "short" });
 }
 function stageName(stage: PlantRecord["stage"]) {
-  return stage === "seedling" ? "Sämling" : stage === "flower" ? "Blüte" : "Wachstum";
+  return stage === "seedling" ? "Sämling" : stage === "flower" ? "Blüte" : stage === "veg" ? "Wachstum" : "Phase offen";
 }
 
 export default function JournalScreen() {
@@ -17,22 +18,51 @@ export default function JournalScreen() {
   const [plants, setPlants] = useState<PlantRecord[]>([]);
   const [scans, setScans] = useState<ScanWithPlant[]>([]);
   const [name, setName] = useState("");
+  const [stage, setStage] = useState<PlantRecord["stage"]>("unknown");
+  const [strainType, setStrainType] = useState<PlantRecord["strainType"]>("unknown");
   const [showCreator, setShowCreator] = useState(false);
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const refresh = useCallback(async () => {
-    const [loadedPlants, loadedScans] = await Promise.all([listPlants(), listRecentScans()]);
-    setPlants(loadedPlants);
-    setScans(loadedScans);
+    try {
+      const [loadedPlants, loadedScans] = await Promise.all([listPlants(), listRecentScans()]);
+      setPlants(loadedPlants);
+      setScans(loadedScans);
+      setLoadError("");
+    } catch {
+      setLoadError("Das Journal konnte nicht geladen werden. Bitte lokale Daten nicht löschen und zuerst eine Sicherung erstellen.");
+    }
   }, []);
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
+  const exportWebJournal = async () => {
+    try {
+      const raw = await getRawWebJournalForExport();
+      if (raw === null) {
+        setNotice("Es sind keine Web-Journaldaten zum Sichern vorhanden.");
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([raw], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "florascan-journal-rohdaten.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice("Der Download wurde angefordert. Bitte die unverschlüsselte Datei geschützt aufbewahren.");
+    } catch {
+      setNotice("Die Journalsicherung konnte nicht heruntergeladen werden. Bitte die Browserdaten nicht löschen.");
+    }
+  };
+
   const addPlant = async () => {
     try {
-      const created = await createPlant(name);
+      const created = await createPlant(name, stage, strainType);
       setPlants((current) => [...current, created]);
       setName("");
+      setStage("unknown");
+      setStrainType("unknown");
       setShowCreator(false);
       setNotice(`${created.name} ist jetzt in deinem Journal.`);
     } catch (error) {
@@ -58,10 +88,22 @@ export default function JournalScreen() {
           <Surface style={styles.createCard}>
             <Text style={styles.createTitle}>Neues Pflanzenprofil</Text>
             <TextInput value={name} onChangeText={setName} placeholder="Zum Beispiel: Nordbeet 01" placeholderTextColor={Flora.dim} style={styles.input} maxLength={60} returnKeyType="done" onSubmitEditing={() => void addPlant()} />
+            <Text style={styles.createHint}>Phase (optional)</Text>
+            <View style={styles.chips}>{([["unknown", "Offen"], ["seedling", "Sämling"], ["veg", "Wachstum"], ["flower", "Blüte"]] as const).map(([value, label]) => <ChoiceChip key={value} label={label} selected={stage === value} onPress={() => setStage(value)} />)}</View>
+            <Text style={styles.createHint}>Sortentyp (optional)</Text>
+            <View style={styles.chips}>{([["unknown", "Offen"], ["auto", "Auto"], ["photo", "Photo"]] as const).map(([value, label]) => <ChoiceChip key={value} label={label} selected={strainType === value} onPress={() => setStrainType(value)} />)}</View>
             <FloraButton label="Profil anlegen" icon="add-circle-outline" onPress={() => void addPlant()} disabled={!name.trim()} />
           </Surface>
         ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        {loadError ? <View accessibilityRole="alert"><Text style={styles.error}>{loadError}</Text><FloraButton label="Erneut versuchen" onPress={() => void refresh()} /></View> : null}
+        {Platform.OS === "web" ? (
+          <View style={styles.backupBox}>
+            <Text style={styles.backupText}>Die Sicherung enthält unverschlüsselte Journal-Rohdaten; Fotos sind möglicherweise nicht enthalten. Datei geschützt aufbewahren.</Text>
+            <FloraButton label="Journal-Rohdaten sichern" icon="download" tone="outline" onPress={() => void exportWebJournal()} />
+            {!hasCrossTabJournalLock() ? <Text style={styles.backupText}>Dieser Browser bietet keine gemeinsame Tabsperre. Bitte das Journal nur in einem Tab gleichzeitig bearbeiten.</Text> : null}
+          </View>
+        ) : null}
 
         <SectionTitle title="Pflanzenprofile" caption={`${plants.length} lokal gespeichert`} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.plantRail}>
@@ -79,7 +121,7 @@ export default function JournalScreen() {
               </Pressable>
             );
           })}
-          {plants.length === 0 ? <Text style={styles.empty}>Noch kein Pflanzenprofil.</Text> : null}
+          {plants.length === 0 && !loadError ? <Text style={styles.empty}>Noch kein Pflanzenprofil.</Text> : null}
         </ScrollView>
 
         <View style={styles.timelineHeader}>
@@ -93,9 +135,9 @@ export default function JournalScreen() {
               <View style={styles.scanTop}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.scanPlant}>{scan.plantName}</Text>
-                  <Text style={styles.scanDate}>{formatDate(scan.createdAt)} · {scan.photos.length || "Beispiel"} Bildwinkel</Text>
+                  <Text style={styles.scanDate}>{formatDate(scan.createdAt)} · {scan.photos.length} Bildwinkel</Text>
                 </View>
-                <StatusBadge label={scan.isDemo ? "DEMO" : `${scan.analysis.health_score} / 100`} tone={scan.isDemo ? "amber" : scan.analysis.health_score >= 75 ? "green" : "amber"} />
+                <StatusBadge {...journalAnalysisBadge(scan.isDemo, scan.analysis)} />
               </View>
               <View style={styles.scanBottom}>
                 <Text style={styles.scanSummary} numberOfLines={2}>{scan.analysis.actionable_recommendations[0]?.title ?? "Keine sichere Maßnahme"}</Text>
@@ -103,13 +145,13 @@ export default function JournalScreen() {
               </View>
             </Surface>
           </Pressable>
-        )) : (
+        )) : !loadError ? (
           <Surface style={styles.emptyCard}>
             <MaterialIcons name="photo-camera" size={22} color={Flora.green} />
             <Text style={styles.emptyTitle}>Noch keine echten Scans</Text>
-            <Text style={styles.emptyText}>Starte im Scan-Tab eine Aufnahme. Die Beispielpflanze zeigt dir schon jetzt, wie ein Eintrag aussieht.</Text>
+            <Text style={styles.emptyText}>Lege ein Pflanzenprofil an und starte im Scan-Tab eine Aufnahme.</Text>
           </Surface>
-        )}
+        ) : null}
 
         <View style={styles.privacyRow}><MaterialIcons name="lock" size={14} color={Flora.dim} /><Text style={styles.privacyText}>Deine Journal-Daten bleiben lokal, bis du sie selbst teilst.</Text></View>
       </ScrollView>
@@ -125,8 +167,13 @@ const styles = StyleSheet.create({
   addButton: { width: 46, height: 46, borderRadius: 16, backgroundColor: Flora.green, alignItems: "center", justifyContent: "center" },
   createCard: { marginBottom: 18, gap: 12 },
   createTitle: { color: Flora.text, fontSize: 15, fontWeight: "800" },
+  createHint: { color: Flora.muted, fontSize: 11 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   input: { height: 48, borderRadius: 13, borderWidth: 1, borderColor: Flora.line, backgroundColor: "#070C12", color: Flora.text, paddingHorizontal: 13, fontSize: 13 },
   notice: { color: Flora.green, fontSize: 12, marginBottom: 12 },
+  error: { color: "#FFD0D0", fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  backupBox: { marginBottom: 18, gap: 8 },
+  backupText: { color: Flora.muted, fontSize: 11, lineHeight: 16 },
   plantRail: { gap: 10, paddingBottom: 22 },
   plantCard: { width: 182, minHeight: 155, backgroundColor: Flora.surface, borderWidth: 1, borderColor: Flora.line, borderRadius: 18, padding: 14 },
   plantCardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

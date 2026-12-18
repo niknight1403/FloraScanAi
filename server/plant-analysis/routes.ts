@@ -2,7 +2,8 @@ import { detectImageMime } from "./image-mime";
 import type { Express, NextFunction, Request, Response } from "express";
 import multer from "multer";
 import { AnalyzePlantRequestSchema, type PlantContext } from "@shared/plant-analysis";
-import { analyzePlantWithVision, type VisionImage, type VisionProvider } from "./vision-adapter";
+import { analyzePlantWithVision, type VisionImage } from "./vision-adapter";
+import { resolveVisionPolicy } from "./vision-policy";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGES = 3;
@@ -132,11 +133,17 @@ export function registerPlantAnalysisRoutes(app: Express) {
         }
 
         const { provider, model, ...context } = parsed.data;
+        const policy = resolveVisionPolicy(provider, model, process.env);
+        if (!policy.allowed) {
+          res.setHeader("Cache-Control", "no-store");
+          res.status(403).json({ error: policy.reason });
+          return;
+        }
         const analysis = await analyzePlantWithVision(
           images,
           context as PlantContext,
-          provider as VisionProvider | undefined,
-          model,
+          policy.provider,
+          policy.model,
         );
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Analysis-Mode", analysis.mode);

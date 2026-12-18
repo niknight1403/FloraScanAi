@@ -4,6 +4,7 @@ import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
+import { legacyStorageProxyEnabled } from "./legacy-feature-policy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
@@ -20,7 +21,8 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-  registerStorageProxy(app);
+  // The legacy proxy has no route-level object authorization.
+  if (legacyStorageProxyEnabled(process.env)) registerStorageProxy(app);
   registerOAuthRoutes(app);
   registerPlantAnalysisRoutes(app);
 

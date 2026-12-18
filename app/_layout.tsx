@@ -2,7 +2,7 @@ import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform } from "react-native";
@@ -26,7 +26,16 @@ export const unstable_settings = {
   anchor: "(tabs)",
 };
 
+const subscribeHydration = () => () => {};
+
 export default function RootLayout() {
+  // Native measurements and camera permissions differ from the static web export.
+  const mounted = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  if (Platform.OS === "web" && !mounted) return null;
+  return <AppLayout />;
+}
+
+function AppLayout() {
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
