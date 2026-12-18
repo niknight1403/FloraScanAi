@@ -32,6 +32,12 @@ Web-Journal-Schreibvorgänge werden innerhalb einer App-Instanz serialisiert; so
 
 Der Durchlauf vom 18. Dezember 2026 hat den Scan-Ablauf bis zum sichtbaren Ergebnis lauffähig gemacht: Web-Upload, Loopback-Adressen, Reparatur von Modellantworten, strukturierte Ausgabe mit Schema-Fallback und ein geschärfter Prompt. Was geprüft wurde und was offen bleibt, steht in `FERTIGSTELLUNG_2026-12-18.md`.
 
+## Release 1.1.0
+
+Version 1.1.0 (Android `versionCode` 4) bündelt die Scan-Reparaturen vom 18. Dezember 2026; die Änderungsliste steht in `CHANGELOG.md`. Das GitHub-Release enthält ein Universal-APK für `arm64-v8a` und `armeabi-v7a` sowie den statischen Web-Export. Das APK ist mit dem Debug-Zertifikat signiert (`CN=Android Debug`) und damit zum Testen und für die direkte Installation gedacht, nicht für den Play Store; für spätere Updates muss derselbe Signaturschlüssel erhalten bleiben.
+
+Lokaler Nachweis für dieses Release: `pnpm check`, `pnpm lint`, `pnpm test` (59 bestanden, 1 übersprungen), `node --experimental-vm-modules --test tests/*.node.mjs` (55 bestanden), `pnpm build`, `expo export --platform web` und `./gradlew :app:assembleRelease` (Expo SDK 58, RN 0.88, compileSdk 37, targetSdk 36, minSdk 24).
+
 ## Tests und Prüfungen
 
 Auf einem vernetzten Entwicklungsrechner:
@@ -51,7 +57,7 @@ pnpm build
 node --experimental-vm-modules --test tests/offline-*.node.mjs
 ```
 
-Diese Arbeitskopie wurde offline bearbeitet: kein pnpm, keine Projektabhängigkeiten, kein tatsächlicher Provideraufruf und kein Android-/Browser-Laufzeittest. Details und priorisierte offene Aufgaben stehen in `UMSTELLUNG_ECHTBETRIEB.md`. Frühere Projekt- und Sprintdokumente beschreiben teilweise den historischen Demo-Stand.
+Der Stand vor dem Release wurde offline bearbeitet: kein tatsächlicher Provideraufruf. Für 1.1.0 liegen ein Android-Release-Build und ein Web-Export vor; Details in `CHANGELOG.md` und `FERTIGSTELLUNG_2026-12-18.md`. Details und priorisierte offene Aufgaben stehen in `UMSTELLUNG_ECHTBETRIEB.md`. Frühere Projekt- und Sprintdokumente beschreiben teilweise den historischen Demo-Stand.
 
 ## API
 
