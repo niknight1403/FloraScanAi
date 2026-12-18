@@ -2,7 +2,7 @@ name: FloraScan Android candidate
 
 on:
   push:
-    branches: [dot/florascan-android-rc, dot/florascan-cannabis-review]
+    branches: [dot/florascan-android-rc, dot/florascan-cannabis-review, dot/florascan-local-android]
   workflow_dispatch:
 
 permissions:

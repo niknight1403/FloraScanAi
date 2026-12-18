@@ -66,13 +66,14 @@ export default function SettingsScreen() {
         <View style={styles.intro}>
           <Text style={styles.heading}>Dein Setup.</Text>
           <Text style={styles.subheading}>Verbindung und Vision-Modell für deine Scans.</Text>
+          <Text style={styles.subheading}>Android per USB: http://127.0.0.1:3000 nur nach Start des FloraScan-USB-Setups. Für einen entfernten Server die bestätigte HTTPS-Adresse eingeben.</Text>
         </View>
 
         <Surface style={styles.statusCard}>
           <View style={styles.statusIcon}><MaterialIcons name="hub" size={20} color={reachable ? Flora.green : Flora.amber} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.statusTitle}>{reachable ? "Server erreichbar" : reachable === false ? "Serverprüfung fehlgeschlagen" : "Verbindung ungeprüft"}</Text>
-            <Text style={styles.statusCopy}>{reachable === false ? "Prüfe die Adresse. Auf dem Handy bezeichnet localhost das Handy selbst." : "Der Verbindungstest sendet keine Fotos. Erst ein echter Scan prüft das Bildmodell."}</Text>
+            <Text style={styles.statusCopy}>{reachable === false ? "Prüfe die Adresse. Für deinen eigenen Rechner brauchst du eine geschützte HTTPS-Adresse oder die lokale USB-Weiterleitung." : "Der Verbindungstest sendet keine Fotos. Erst ein echter Scan prüft das Bildmodell."}</Text>
           </View>
           <StatusBadge label={checking ? "…" : "API"} tone={reachable ? "green" : "neutral"} />
         </Surface>
