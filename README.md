@@ -98,3 +98,22 @@ Für die Abnahme Gesamtansicht und scharfe Nahaufnahme eines Knotens derselben P
 Bei laufendem lokalem Modell prüft `pnpm exec tsx scripts/check-local-vision.ts female bild1.jpg male bild2.jpg` den vollständigen HTTP-Upload über einen temporären Server auf dem eigenen Rechner. Pro Bild das erwartete Ergebnis voranstellen (`female`, `male`, `intersex` oder `undetermined`). Nur unabhängig bestätigte Fotos verwenden. Die Modellanfrage enthält weder Dateinamen noch Sollwerte. Das Skript meldet Abweichungen, fehlende Empfehlungen und Ersatzergebnisse mit einem Fehlercode. Es prüft die technische Verarbeitung und die Übereinstimmung mit den Sollwerten. Die inhaltliche Qualität der Empfehlungen separat beurteilen.
 
 Für langsame lokale CPU-Analysen gilt eine Frist von fünf Minuten je Scan. Bei Zeitüberschreitung wird der lokale Auftrag nicht erneut gesendet. Ein vorgeschalteter Proxy muss lange Anfragen erlauben.
+
+### Cannabis-Fotoanalyse und Schnittprüfung
+
+Der Scan betrachtet Art und Phase, sichtbare Stresszeichen und mögliche
+Schnittstellen getrennt. Das konfigurierte Bildmodell erzeugt diese Hinweise
+in einer Anfrage; die App simuliert keine weiteren Modellagenten. Der Server
+prüft Schnittvorschläge anschließend mit festen Regeln. Er zeigt höchstens
+einen Vorschlag, nur bei ausreichend sicherer Einschätzung in der
+Wachstumsphase ohne erkennbaren Stress und nur mit Bezug auf zwei tatsächlich
+übermittelte Aufnahmen derselben Stelle. Die Fotoreferenzen stammen vom Modell
+und sind keine unabhängige Bestätigung oder automatische Bildmarkierung.
+
+Nimm eine Übersicht, eine Nahaufnahme der Knoten/Vorblüten und ein Bild
+auffälliger Blätter auf. Für eine Schnittprüfung sollte die betreffende Stelle
+in zwei Aufnahmen wiederzufinden sein. Ohne eindeutige Stelle gilt: vorerst
+nichts schneiden. Ein Bildscore ist keine Diagnose und ersetzt keine Prüfung
+an der Pflanze. Für die Bildanalyse muss weiterhin ein Vision-Anbieter
+eingerichtet sein. Neue Clients fordern das zusätzliche Profil an; bestehende
+Clients erhalten das bisherige Antwortformat.

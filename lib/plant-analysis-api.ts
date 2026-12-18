@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { PlantAnalysisResponseSchema, makeSafeFallback, type PlantContext, type PlantAnalysis } from "@shared/plant-analysis";
+import { CANNABIS_ANALYSIS_PROFILE, PlantAnalysisResponseSchema, applyCutReview, makeSafeFallback, type PlantContext, type PlantAnalysis } from "@shared/plant-analysis";
 import type { CapturedAngle } from "./journal-store";
 import { normalizeApiEndpoint } from "./api-url";
 import { withRequestTimeout } from "./request-timeout";
@@ -30,6 +30,7 @@ export async function requestPlantAnalysis(
   // Three backend attempts may take up to 135 seconds plus retry delays.
   return withRequestTimeout(async (signal) => {
     const form = new FormData();
+    form.append("analysis_profile", CANNABIS_ANALYSIS_PROFILE);
     if (context.stage) form.append("stage", context.stage);
     if (context.medium) form.append("medium", context.medium);
     if (context.strain_type) form.append("strain_type", context.strain_type);
@@ -61,7 +62,7 @@ export async function requestPlantAnalysis(
     if (analysis.mode === "fixture") {
       return makeSafeFallback("Der Server hat keine echte Bildanalyse geliefert. Bitte die Provider-Konfiguration prüfen.");
     }
-    return analysis;
+    return applyCutReview(analysis, photos.length);
   }, settings.provider === "local" || settings.provider === "server" ? 315_000 : 150_000);
 }
 

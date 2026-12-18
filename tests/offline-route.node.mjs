@@ -1,5 +1,6 @@
 // Exercises the real route with fake Express, multipart and adapter; no network or project dependencies.
 import { test } from 'node:test';
+import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
@@ -13,9 +14,9 @@ async function makeRoute() {
   multer.MulterError = class extends Error {};
   const modules = {
     multer: { default: multer },
-    '@shared/plant-analysis': { AnalyzePlantRequestSchema: { safeParse: data => ({ success:true, data }) } },
+    '@shared/plant-analysis': { CANNABIS_ANALYSIS_PROFILE:'cannabis-review-v1', legacyPlantAnalysisResponse: ({visible_stress:_removed,...payload}) => payload, AnalyzePlantRequestSchema: { safeParse: data => ({ success:true, data }) } },
     './image-mime': { detectImageMime: buffer => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff ? 'image/jpeg' : undefined },
-    './vision-adapter': { analyzePlantWithVision: async (...args) => { adapterCalls.push(args); return {mode:'live'}; } },
+    './vision-adapter': { analyzePlantWithVision: async (...args) => { adapterCalls.push(args); return {mode:'live',visible_stress:'not_seen'}; } },
     './vision-policy': { resolveVisionPolicy },
   };
   const src = await readFile(new URL('../server/plant-analysis/routes.ts',import.meta.url),'utf8');
@@ -48,4 +49,16 @@ test('route invokes provider only with resolved allowlisted model', async () => 
   try { const route=await makeRoute(); const result=await route.request({provider:'openai',model:'gpt-4o-mini'});
     assert.equal(result.status,200); assert.equal(route.adapterCalls.length,1); assert.equal(route.adapterCalls[0][2],'openai'); assert.equal(route.adapterCalls[0][3],'gpt-4o-mini');
   } finally { if(previous===undefined) delete process.env.VISION_PROVIDER; else process.env.VISION_PROVIDER=previous; }
+});
+
+test('route keeps the original response shape unless the new profile is requested', async () => {
+  const previous = process.env.VISION_PROVIDER;
+  process.env.VISION_PROVIDER = 'openai';
+  try {
+    const route = await makeRoute();
+    const legacy = await route.request({});
+    const upgraded = await route.request({analysis_profile:'cannabis-review-v1'});
+    assert.deepEqual(legacy.body, {mode:'live'});
+    assert.deepEqual(upgraded.body, {mode:'live', visible_stress:'not_seen'});
+  } finally { if (previous === undefined) delete process.env.VISION_PROVIDER; else process.env.VISION_PROVIDER = previous; }
 });

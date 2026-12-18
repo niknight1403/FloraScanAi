@@ -32,6 +32,14 @@ export const AnalyzePlantRequestSchema = PlantContextSchema.extend({
   model: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
+export const CANNABIS_ANALYSIS_PROFILE = "cannabis-review-v1";
+
+export const CutEvidenceSchema = z.object({
+  target: z.string().trim().min(12).max(160),
+  photos: z.array(z.number().int().min(1).max(3)).length(2),
+}).strict();
+const StressAssessmentSchema = z.enum(["visible", "not_seen", "uncertain"]);
+
 export const ActionableRecommendationSchema = z
   .object({
     id: z.string().min(1).max(80),
@@ -39,6 +47,7 @@ export const ActionableRecommendationSchema = z
     priority: PrioritySchema,
     title: z.string().min(1).max(120),
     why_visible: z.string().min(1).max(400),
+    cut_evidence: CutEvidenceSchema.optional(),
     step_by_step: z.array(z.string().min(1).max(240)).min(1).max(8),
     risk_level: RiskLevelSchema,
     wait_conditions: z.array(z.string().min(1).max(240)).max(6),
@@ -57,6 +66,7 @@ export const PlantAnalysisResponseSchema = z
     sex_evidence: z.array(z.string().min(1).max(240)).max(6).default([]),
     sex_evidence_codes: z.array(SexEvidenceCodeSchema).max(2).default([]),
     health_score: z.number().int().min(0).max(100),
+    visible_stress: StressAssessmentSchema.optional(),
     actionable_recommendations: z.array(ActionableRecommendationSchema).max(12),
     visual_findings: z.array(z.string().min(1).max(240)).max(16),
     disclaimer: z.string().min(20).max(700),
@@ -70,7 +80,7 @@ export type ActionableRecommendation = z.infer<typeof ActionableRecommendationSc
 export type PlantAnalysis = z.infer<typeof PlantAnalysisResponseSchema>;
 export type PlantIdentification = z.infer<typeof PlantIdentificationSchema>;
 
-export const CUTTING_ACTION_TYPES = new Set([
+export const CUTTING_ACTION_TYPES = new Set<ActionableRecommendation["type"]>([
   "topping",
   "fim",
   "defoliation",
@@ -187,12 +197,68 @@ export function enforceConfidenceGuardrail(result: PlantAnalysis): PlantAnalysis
   );
 }
 
+/**
+ * A model can propose a cut. This policy may only narrow its output, never invent a target.
+ * Photo numbers refer to multipart upload order, not a sensor or pixel-level confirmation.
+ */
+export function applyCutReview(result: PlantAnalysis, photoCount = 3, photoDigests?: readonly string[]): PlantAnalysis {
+  if (result.mode !== "live") return result;
+  const proposals = result.actionable_recommendations.filter((action) => CUTTING_ACTION_TYPES.has(action.type));
+  if (!proposals.length) return result;
+  const [cut] = proposals;
+  const evidence = cut?.cut_evidence;
+  const count = Number.isInteger(photoCount) ? Math.min(photoCount, 3) : 0;
+  if (
+    proposals.length === 1 &&
+    result.plant_identification === "cannabis" &&
+    result.plant_identification_confidence >= 0.8 &&
+    result.plant_identification_evidence.some((item) => item.trim().length > 0) &&
+    result.growth_stage_estimate === "veg" &&
+    result.confidence >= 0.82 &&
+    result.visible_stress === "not_seen" &&
+    result.health_score >= 75 &&
+    cut.risk_level !== "high" &&
+    cut.wait_conditions.length > 0 &&
+    evidence &&
+    new Set(evidence.photos).size === 2 &&
+    evidence.photos.every((index) => index >= 1 && index <= count) &&
+    (!photoDigests || new Set(evidence.photos.map((index) => photoDigests[index - 1])).size === 2)
+  ) return result;
+
+  const wait: ActionableRecommendation = {
+    ...makeSafeFallback("Der Schnitt ist anhand der Fotos nicht eindeutig genug begründet.").actionable_recommendations[0]!,
+    id: "cannabis-cut-review-wait",
+    title: "Kein Blatt oder Trieb zum Schnitt empfohlen",
+    why_visible: "Für einen Schnitt braucht es eine eindeutig sichtbare Stelle in zwei Perspektiven, eine ausreichend sichere Wachstumsphase und keinen erkennbaren Stress.",
+    step_by_step: [
+      "Lass Blätter und Triebe vorerst an der Pflanze.",
+      "Fotografiere die ganze Pflanze und dieselbe betroffene Stelle noch einmal von der Seite.",
+    ],
+  };
+  return {
+    ...result,
+    actionable_recommendations: [
+      wait,
+      ...result.actionable_recommendations.filter((action) => !CUTTING_ACTION_TYPES.has(action.type) && action.id !== wait.id),
+    ].slice(0, 12),
+  };
+}
+
+/** Old app versions use a strict schema; do not send fields they cannot parse. */
+export function legacyPlantAnalysisResponse(result: PlantAnalysis) {
+  const { visible_stress: _stress, ...body } = result;
+  return {
+    ...body,
+    actionable_recommendations: body.actionable_recommendations.map(({ cut_evidence: _cut, ...action }) => action),
+  };
+}
+
 /** Normalize old stored scans and re-apply current conservative rules without mutating storage. */
 export function normalizeStoredPlantAnalysis(value: unknown): PlantAnalysis {
   const parsed = PlantAnalysisResponseSchema.parse(value);
   const confidenceChecked = enforceConfidenceGuardrail(parsed);
   const identityChecked = enforceCannabisIdentityGuardrail(confidenceChecked);
-  return enforcePlantSexGuardrail(identityChecked);
+  return applyCutReview(enforcePlantSexGuardrail(identityChecked));
 }
 
 /**
@@ -237,7 +303,9 @@ export function coerceProviderAnalysis(raw: unknown): PlantAnalysis {
       const title = typeof item.title === "string" ? item.title.trim().slice(0, 120) : "";
       const whyVisible = typeof item.why_visible === "string" ? item.why_visible.trim().slice(0, 400) : "";
       if (!title || !whyVisible || steps.length === 0) return null;
+      const cutEvidence = CutEvidenceSchema.safeParse(item.cut_evidence);
       return {
+        ...(cutEvidence.success ? { cut_evidence: cutEvidence.data } : {}),
         id: typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 80) : `provider-action-${index + 1}`,
         type,
         priority: pickEnum(item.priority, [...PrioritySchema.options], "medium"),
@@ -263,6 +331,7 @@ export function coerceProviderAnalysis(raw: unknown): PlantAnalysis {
       .map((code) => pickEnum(code, [...SexEvidenceCodeSchema.options], ""))
       .filter((code): code is "female_pistils" | "male_pollen_sacs" => code === "female_pistils" || code === "male_pollen_sacs"),
     health_score: Math.round(boundedNumber(source.health_score, 0, 100, 50)),
+    visible_stress: StressAssessmentSchema.safeParse(source.visible_stress).data,
     actionable_recommendations: recommendations,
     visual_findings: stringList(source.visual_findings, 16, 240),
     disclaimer:

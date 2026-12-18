@@ -1,3 +1,4 @@
+import { applyCutReview } from "@shared/plant-analysis";
 import { useCallback, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -140,14 +141,14 @@ function TimelineEntry({ scan, isLast, onToggle }: { scan: ScanRecord; isLast: b
         </View>
         {scan.photos.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoStrip}>
-            {scan.photos.map((photo) => <View key={`${scan.id}-${photo.angle}`} style={styles.photoTile}><Image source={{ uri: photo.uri }} style={styles.photoImage} /><Text style={styles.photoLabel}>{photo.label}</Text></View>)}
+            {scan.photos.map((photo, index) => <View key={`${scan.id}-${photo.angle}`} style={styles.photoTile}><Image source={{ uri: photo.uri }} style={styles.photoImage} /><Text style={styles.photoLabel}>{index + 1} · {photo.label}</Text></View>)}
           </ScrollView>
         ) : (
           <View style={styles.demoSummary}><MaterialIcons name="science" size={15} color={Flora.amber} /><Text style={styles.demoSummaryText}>Beispieleintrag ohne echte Pflanzenfotos.</Text></View>
         )}
         <View style={styles.entryDivider} />
         <Text style={styles.recommendationsHeading}>MASSNAHMEN</Text>
-        {scan.analysis.actionable_recommendations.map((action) => {
+        {applyCutReview(scan.analysis, scan.photos.length).actionable_recommendations.map((action) => {
           const done = scan.completedActions.includes(action.id);
           return (
             <View key={`${scan.id}-${action.id}`} style={styles.timelineAction}>
@@ -156,6 +157,7 @@ function TimelineEntry({ scan, isLast, onToggle }: { scan: ScanRecord; isLast: b
                 <Text style={[styles.actionText, done && styles.actionDone]}>{actionTitle(action)}</Text>
               </Pressable>
               <Text style={styles.actionWhy}>{action.why_visible}</Text>
+              {action.cut_evidence ? <Text style={styles.actionWhy}>{action.cut_evidence.target} · Fotos {action.cut_evidence.photos.join(" und ")}</Text> : null}
               <Text style={styles.actionDetailLabel}>VORGEHEN</Text>
               {action.step_by_step.map((step, stepIndex) => (
                 <View key={`${scan.id}-${action.id}-${stepIndex}`} style={styles.actionStep}>

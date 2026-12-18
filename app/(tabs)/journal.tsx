@@ -72,11 +72,11 @@ export default function JournalScreen() {
 
   return (
     <Page>
-      <BrandHeader eyebrow="DEIN LOKALES JOURNAL" title="Pflanzen" />
+      <BrandHeader eyebrow="DEIN LOKALES JOURNAL" title="Cannabis-Journal" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heading}>Dein Garten, dokumentiert.</Text>
+            <Text style={styles.heading}>Deine Cannabispflanzen</Text>
             <Text style={styles.subheading}>Profile und Scans bleiben auf diesem Gerät.</Text>
           </View>
           <Pressable onPress={() => setShowCreator((value) => !value)} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Neue Pflanze hinzufügen">
@@ -86,7 +86,7 @@ export default function JournalScreen() {
 
         {showCreator ? (
           <Surface style={styles.createCard}>
-            <Text style={styles.createTitle}>Neues Pflanzenprofil</Text>
+            <Text style={styles.createTitle}>Neues Cannabis-Profil</Text>
             <TextInput value={name} onChangeText={setName} placeholder="Zum Beispiel: Nordbeet 01" placeholderTextColor={Flora.dim} style={styles.input} maxLength={60} returnKeyType="done" onSubmitEditing={() => void addPlant()} />
             <Text style={styles.createHint}>Phase (optional)</Text>
             <View style={styles.chips}>{([["unknown", "Offen"], ["seedling", "Sämling"], ["veg", "Wachstum"], ["flower", "Blüte"]] as const).map(([value, label]) => <ChoiceChip key={value} label={label} selected={stage === value} onPress={() => setStage(value)} />)}</View>

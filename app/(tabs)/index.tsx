@@ -204,13 +204,14 @@ export default function ScanScreen() {
     return (
       <Page>
         <BrandHeader
-          eyebrow="PFLANZENBEOBACHTUNG"
+          eyebrow="CANNABIS-PFLEGE"
           title="FloraScan"
           right={<SmallIconButton icon="close" label="Ergebnis schließen" onPress={resetScan} />}
         />
         {error ? <View style={styles.errorBox} accessibilityRole="alert"><Text style={styles.errorText}>{error}</Text></View> : null}
         <AnalysisResult
           analysis={analysis}
+          photos={photos}
           completedActions={completedActions}
           onToggleAction={(id, completed) => void toggleAction(id, completed)}
           onNewScan={resetScan}
@@ -226,15 +227,15 @@ export default function ScanScreen() {
   return (
     <Page>
       <BrandHeader
-        eyebrow="PFLANZENBEOBACHTUNG"
+        eyebrow="CANNABIS-PFLEGE"
         title="FloraScan"
         right={<StatusBadge label="SCAN" tone="neutral" icon="photo-camera" />}
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.introRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Pflanze scannen</Text>
-            <Text style={styles.subtitle}>Für Schnitt und Topping die ganze Pflanze mit Triebspitze zeigen. Für die Geschlechtsschätzung den Ansatz eines Seitentriebs scharf und seitlich fotografieren.</Text>
+            <Text style={styles.title}>Cannabis-Pflanze scannen</Text>
+            <Text style={styles.subtitle}>Zeig die ganze Pflanze, einen Knoten mit möglichen Vorblüten und ein auffälliges Blatt. Für die Schnittprüfung dieselbe Stelle in zwei Aufnahmen zeigen.</Text>
           </View>
           <View style={styles.scanCount}><Text style={styles.scanCountTop}>{photos.length}/3</Text><Text style={styles.scanCountBottom}>WINKEL</Text></View>
         </View>
