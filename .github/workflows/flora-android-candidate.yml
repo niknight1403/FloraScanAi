@@ -13,6 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  signing-configuration:
+    if: github.ref == 'refs/heads/release/florascan-1.1.1'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    env:
+      PIN: ${{ vars.ANDROID_CERT_SHA256 }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD != '' }}
+      HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+      HAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+    steps:
+      - name: Check release signing configuration without exposing credentials
+        run: |
+          set -euo pipefail
+          pin=$(printf '%s' "$PIN" | tr -d ':' | tr 'A-F' 'a-f')
+          if [[ ! $pin =~ ^[0-9a-f]{64}$ || "$HAS_KEY" != true ||
+                "$HAS_STORE_PASSWORD" != true || "$HAS_ALIAS" != true ||
+                "$HAS_KEY_PASSWORD" != true ]]; then
+            echo "::error::Release signing configuration is missing or incomplete."
+            exit 1
+          fi
   candidate:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
