@@ -135,6 +135,15 @@ describe("Plant analysis Zod contract", () => {
 });
 
 describe("Vision adapter", () => {
+  it("never substitutes a fixture for uploaded photos in demo mode", async () => {
+    const result = await analyzePlantWithVision(
+      [{ mimeType: "image/jpeg", bytes: Buffer.from([255, 216, 255]) }], {}, "mock",
+    );
+    expect(result.mode).toBe("safe_fallback");
+    expect(result.plant_sex_estimate).toBe("undetermined");
+    expect(result.actionable_recommendations.map(item => item.type)).toEqual(["wait"]);
+  });
+
   it("serves a clearly labeled fixture without an API key", async () => {
     const result = await analyzePlantWithVision([], {}, "mock");
     expect(result.mode).toBe("fixture");
