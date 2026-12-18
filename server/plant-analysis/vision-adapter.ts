@@ -9,7 +9,7 @@ import {
 } from "@shared/plant-analysis";
 import { getDemoPlantAnalysis } from "@shared/plant-analysis-fixture";
 
-export type VisionProvider = "mock" | "openai" | "gemini" | "openrouter";
+export type VisionProvider = "mock" | "local" | "openai" | "gemini" | "openrouter";
 
 export type VisionImage = {
   mimeType: "image/jpeg" | "image/png" | "image/webp";
@@ -17,14 +17,16 @@ export type VisionImage = {
 };
 
 const DEFAULT_MODELS: Record<Exclude<VisionProvider, "mock">, string> = {
+  local: "gemma3:4b",
   openai: "gpt-4o-mini",
   gemini: "gemini-2.5-flash",
   openrouter: "google/gemini-2.5-flash",
 };
 
-const CUTTING_TYPES = new Set(["topping", "fim", "defoliation", "lollipopping"]);
+
 
 export function providerKey(provider: Exclude<VisionProvider, "mock">): string | undefined {
+  if (provider === "local") return undefined;
   const scopedKey = process.env[`VISION_${provider.toUpperCase()}_API_KEY`];
   if (scopedKey) return scopedKey;
   if ((process.env.VISION_PROVIDER ?? "mock") === provider) {
@@ -35,6 +37,7 @@ export function providerKey(provider: Exclude<VisionProvider, "mock">): string |
 
 export function getVisionModel(provider: VisionProvider, requestedModel?: string): string {
   if (provider === "mock") return "fixture";
+  if (provider === "local") return process.env.VISION_LOCAL_MODEL?.trim() || DEFAULT_MODELS.local;
   const model = requestedModel?.trim() || process.env.VISION_MODEL?.trim();
   return model || DEFAULT_MODELS[provider];
 }
@@ -126,14 +129,14 @@ async function requestWithRetry(url: string, init: RequestInit): Promise<Provide
 }
 
 async function readOpenAICompatible(
-  provider: "openai" | "openrouter",
+  provider: "local" | "openai" | "openrouter",
   images: VisionImage[],
   context: PlantContext,
   model: string,
   apiKey: string,
 ): Promise<PlantAnalysis> {
   const defaultBase = provider === "openrouter" ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1";
-  const base = (process.env.VISION_BASE_URL || defaultBase).replace(/\/+$/, "");
+  const base = provider === "local" ? "http://127.0.0.1:11434/v1" : (process.env.VISION_BASE_URL || defaultBase).replace(/\/+$/, "");
   const content = [
     { type: "text", text: buildPrompt(context) },
     ...images.map((image) => ({
@@ -143,7 +146,8 @@ async function readOpenAICompatible(
   ];
   const response = await requestWithRetry(`${base}/chat/completions`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    redirect: "error",
+    headers: { "content-type": "application/json", ...(provider === "local" ? {} : { authorization: `Bearer ${apiKey}` }) },
     body: JSON.stringify({
       model,
       temperature: 0.2,
@@ -173,6 +177,7 @@ async function readGemini(
     `${base}/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
+    redirect: "error",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{
@@ -225,6 +230,16 @@ export async function analyzePlantWithVision(
   }
 
   const apiKey = providerKey(provider);
+  if (provider === "local" && configured !== "local") {
+    return makeSafeFallback("Lokale Analyse ist auf diesem Server nicht aktiviert.");
+  }
+  if (provider === "local") {
+    try {
+      return removeUnsafeCuttingAdvice(await readOpenAICompatible(provider, images, context, getVisionModel(provider), ""));
+    } catch {
+      return makeSafeFallback("Lokales Bildmodell nicht erreichbar oder Antwort ungültig. Bitte Server und Modell prüfen.");
+    }
+  }
   if (!apiKey) {
     return makeSafeFallback(
       `Für den ausgewählten Vision-Provider (${provider}) ist serverseitig kein API-Schlüssel konfiguriert.`,
