@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, StatusBadge, Surface } from "@/components/flora-ui";
 import { AnalysisResult } from "@/components/analysis-result";
@@ -45,7 +45,7 @@ export default function ScanScreen() {
   const currentAngle = useMemo(() => ANGLES.find((angle) => angle.id === activeAngle)!, [activeAngle]);
   const photoForAngle = useMemo(() => new Map(photos.map((photo) => [photo.angle, photo])), [photos]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     void initializeJournal()
       .then(() => Promise.all([listPlants(), loadAnalysisSettings()] as const))
@@ -59,7 +59,7 @@ export default function ScanScreen() {
         if (active) setError("Das lokale Pflanzenjournal konnte nicht geladen werden.");
       });
     return () => { active = false; };
-  }, []);
+  }, []));
 
   const setContextValue = <K extends keyof PlantContext>(key: K, value: PlantContext[K]) => {
     setContext((previous) => ({ ...previous, [key]: value }));
@@ -144,7 +144,13 @@ export default function ScanScreen() {
     setCompletedActions([]);
     let result: PlantAnalysis;
     try {
-      const currentSettings = settings ?? await loadAnalysisSettings();
+      const currentSettings = await loadAnalysisSettings();
+      setSettings(currentSettings);
+      if (currentSettings.provider === "mock") {
+        setBusy(false);
+        setError("Demo aktiv. Wähle in den Einstellungen einen Live-Anbieter für deine Fotos.");
+        return;
+      }
       result = await requestPlantAnalysis(photos, context, currentSettings);
     } catch {
       result = safeAnalysisForConnectionFailure();
@@ -206,7 +212,7 @@ export default function ScanScreen() {
         <View style={styles.introRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Pflanze scannen</Text>
-            <Text style={styles.subtitle}>Aufnahme klar. Empfehlung nachvollziehbar.</Text>
+            <Text style={styles.subtitle}>Für Schnitt und Topping die ganze Pflanze mit Triebspitze zeigen. Für die Geschlechtsschätzung den Ansatz eines Seitentriebs scharf und seitlich fotografieren.</Text>
           </View>
           <View style={styles.scanCount}><Text style={styles.scanCountTop}>{photos.length}/3</Text><Text style={styles.scanCountBottom}>WINKEL</Text></View>
         </View>
@@ -337,6 +343,11 @@ export default function ScanScreen() {
         ) : null}
 
         {error ? <View style={styles.errorBox}><MaterialIcons name="error-outline" size={17} color={Flora.red} /><Text style={styles.errorText}>{error}</Text></View> : null}
+        {settings?.provider === "mock" && (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
+            <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
+          </Pressable>
+        )}
         <FloraButton label={busy ? "Analyse wird vorbereitet…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
         <View style={styles.demoRow}>
           <MaterialIcons name="science" size={15} color={Flora.amber} />
