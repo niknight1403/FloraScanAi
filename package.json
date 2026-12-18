@@ -97,7 +97,20 @@
   },
   "pnpm": {
     "overrides": {
-      "shell-quote": "1.11.0"
+      "shell-quote": "1.11.0",
+      "body-parser@1.20": "1.20.9",
+      "path-to-regexp@0.1": "0.1.13",
+      "qs@6": "6.16.1",
+      "compression@1": "1.8.2",
+      "picomatch@2": "2.3.2",
+      "@xmldom/xmldom@0.8": "0.8.15",
+      "ws@7": "7.5.14",
+      "ws@8": "8.23.0",
+      "js-yaml@4": "4.3.2",
+      "postcss@8": "8.5.23",
+      "browserslist@4": "4.28.7",
+      "source-map-js@1": "1.2.2",
+      "cross-spawn@7": "7.1.1"
     }
   },
   "packageManager": "pnpm@9.12.0"
