@@ -145,7 +145,7 @@ export default function ScanScreen() {
       setError("Nimm zuerst mindestens ein Foto auf.");
       return;
     }
-    setBusyMessage("ANALYSE LÄUFT");
+    setBusyMessage(settings?.provider === "local" ? "LOKALE ANALYSE · BIS ZU 5 MINUTEN" : "ANALYSE LÄUFT");
     setBusy(true);
     setError("");
     setCompletedActions([]);

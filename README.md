@@ -92,3 +92,9 @@ Auf dem Rechner des FloraScan-Servers muss ein lokaler Bilddienst unter `http://
 Den API-Server mit `VISION_PROVIDER=local VISION_LOCAL_MODEL=gemma3:4b pnpm dev:server` starten. Unter Einstellungen die erreichbare FloraScan-API-Adresse und „Lokal am Server“ wählen und speichern. Für die installierte App eine geschützte HTTPS-Verbindung verwenden. Den Modellport nicht öffentlich freigeben. Die Fotos verlassen das Telefon und werden auf dem eigenen Server verarbeitet. Die lokale Route folgt keinen Weiterleitungen und wechselt bei Fehlern nicht zu einem Cloud-Dienst.
 
 Für die Abnahme Gesamtansicht und scharfe Nahaufnahme eines Knotens derselben Pflanze verwenden. Schätzungen anhand unabhängig bestimmter Referenzbilder prüfen. Bei unklaren Vorblüten muss die Einschätzung offen bleiben. Die automatisierten Schnittstellentests prüfen keine botanische Trefferquote.
+
+### Live-Prüfung mit eigenen Referenzfotos
+
+Bei laufendem lokalem Modell prüft `pnpm exec tsx scripts/check-local-vision.ts female bild1.jpg male bild2.jpg` den vollständigen HTTP-Upload über einen temporären Server auf dem eigenen Rechner. Pro Bild das erwartete Ergebnis voranstellen (`female`, `male`, `intersex` oder `undetermined`). Nur unabhängig bestätigte Fotos verwenden. Die Modellanfrage enthält weder Dateinamen noch Sollwerte. Das Skript meldet Abweichungen, fehlende Empfehlungen und Ersatzergebnisse mit einem Fehlercode. Es prüft die technische Verarbeitung und die Übereinstimmung mit den Sollwerten. Die inhaltliche Qualität der Empfehlungen separat beurteilen.
+
+Für langsame lokale CPU-Analysen gilt eine Frist von fünf Minuten je Scan. Bei Zeitüberschreitung wird der lokale Auftrag nicht erneut gesendet. Ein vorgeschalteter Proxy muss lange Anfragen erlauben.

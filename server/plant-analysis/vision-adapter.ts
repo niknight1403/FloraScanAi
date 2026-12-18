@@ -17,10 +17,17 @@ export type VisionImage = {
   bytes: Buffer;
 };
 
-const CUTTING_TYPES = new Set(["topping", "fim", "defoliation", "lollipopping"]);
 
-function providerResponseFormat(useJsonSchema: boolean) {
+function providerResponseFormat(useJsonSchema: boolean, local: boolean) {
   if (useJsonSchema && PLANT_ANALYSIS_JSON_SCHEMA) {
+    if (local) {
+      // The adapter assigns the mode after validating provider output.
+      const schema = PLANT_ANALYSIS_JSON_SCHEMA;
+      const properties = { ...(schema.properties as Record<string, unknown>) };
+      delete properties.mode;
+      const required = Array.isArray(schema.required) ? schema.required.filter(key => key !== "mode") : [];
+      return { type: "json_schema" as const, json_schema: { name: "plant_analysis", schema: { ...schema, properties, required } } };
+    }
     return { type: "json_schema" as const, json_schema: { name: "plant_analysis", strict: true, schema: PLANT_ANALYSIS_JSON_SCHEMA } };
   }
   return { type: "json_object" as const };
@@ -28,7 +35,11 @@ function providerResponseFormat(useJsonSchema: boolean) {
 
 export function providerKey(provider: Exclude<VisionProvider, "mock">): string | undefined {
   if (provider === "local") return undefined;
-  const scopedKey = process.env[`VISION_${provider.toUpperCase()}_API_KEY`];
+  const scopedKey = {
+    openai: process.env.VISION_OPENAI_API_KEY,
+    gemini: process.env.VISION_GEMINI_API_KEY,
+    openrouter: process.env.VISION_OPENROUTER_API_KEY,
+  }[provider];
   if (scopedKey) return scopedKey;
   if ((process.env.VISION_PROVIDER ?? "mock") === provider) {
     return process.env.VISION_API_KEY || undefined;
@@ -109,14 +120,15 @@ async function readBoundedBody(response: Response): Promise<string> {
 
 type ProviderHttpResponse = { ok: boolean; status: number; bodyText: string };
 
-async function requestWithRetry(url: string, init: RequestInit): Promise<ProviderHttpResponse> {
+async function requestWithRetry(url: string, init: RequestInit, local = false): Promise<ProviderHttpResponse> {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const attempts = local ? 1 : 3;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
+    const timeout = setTimeout(() => controller.abort(), local ? 300_000 : 45_000);
     try {
       const response = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
-      if (!response.ok && (response.status === 429 || response.status >= 500) && attempt < 2) {
+      if (!response.ok && (response.status === 429 || response.status >= 500) && attempt + 1 < attempts) {
         await response.body?.cancel();
         await wait(250 * (2 ** attempt));
         continue;
@@ -130,7 +142,7 @@ async function requestWithRetry(url: string, init: RequestInit): Promise<Provide
     } catch (error) {
       lastError = error;
       if (error instanceof Error && error.message === "vision_response_too_large") throw error;
-      if (attempt < 2) {
+      if (attempt + 1 < attempts) {
         await wait(250 * (2 ** attempt));
         continue;
       }
@@ -168,13 +180,13 @@ async function readOpenAICompatible(
         model,
         temperature: 0,
         max_tokens: 1600,
-        response_format: providerResponseFormat(useJsonSchema),
+        response_format: providerResponseFormat(useJsonSchema, provider === "local"),
         messages: [
           { role: "system", content: "Return a strict JSON object only. Follow the supplied schema." },
           { role: "user", content },
         ],
       }),
-    });
+    }, provider === "local");
 
   let response = await send(true);
   // Providers or models without structured-output support reject the request instead of ignoring it.
@@ -182,7 +194,7 @@ async function readOpenAICompatible(
     response = await send(false);
   }
   if (!response.ok) throw new Error(`vision_provider_${response.status}`);
-  const payload = JSON.parse(response.bodyText) as { choices?: Array<{ message?: { content?: string | null } }> };
+  const payload = JSON.parse(response.bodyText) as { choices?: { message?: { content?: string | null } }[] };
   const text = payload.choices?.[0]?.message?.content;
   if (!text) throw new Error("vision_empty_response");
   return parseProviderJson(text);
@@ -217,7 +229,7 @@ async function readGemini(
   );
   if (!response.ok) throw new Error(`vision_provider_${response.status}`);
   const payload = JSON.parse(response.bodyText) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
   const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
   if (!text) throw new Error("vision_empty_response");

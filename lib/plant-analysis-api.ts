@@ -62,7 +62,7 @@ export async function requestPlantAnalysis(
       return makeSafeFallback("Der Server hat keine echte Bildanalyse geliefert. Bitte die Provider-Konfiguration prüfen.");
     }
     return analysis;
-  }, 150_000);
+  }, settings.provider === "local" || settings.provider === "server" ? 315_000 : 150_000);
 }
 
 export function safeAnalysisForConnectionFailure(): PlantAnalysis {
