@@ -1,0 +1,51 @@
+name: FloraScan runtime dependency verification
+on:
+  push:
+    branches: [dot/florascan-security-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Resolve patched direct dependencies and verify
+        run: |
+          set -euo pipefail
+          corepack pnpm install --no-frozen-lockfile
+          corepack pnpm install --lockfile-only --frozen-lockfile
+          corepack pnpm check
+          corepack pnpm test
+          corepack pnpm build
+      - name: Check targeted advisories and capture the exact manifest
+        run: |
+          set -eu
+          mkdir evidence
+          corepack pnpm audit --prod --json > evidence/audit.json || true
+          node <<'JS'
+          const d = require("./evidence/audit.json");
+          if (!d.metadata || !d.advisories) throw Error("No usable audit result");
+          const targeted = new Set(["axios", "zod", "@trpc/server", "mysql2", "drizzle-orm", "shell-quote"]);
+          for (const a of Object.values(d.advisories)) {
+            if (a.severity === "critical" || a.severity === "high" && targeted.has(a.module_name)) throw Error(`Open targeted advisory: ${a.github_advisory_id}`);
+          }
+          console.log(d.metadata.vulnerabilities);
+          JS
+          cp package.json pnpm-lock.yaml evidence/
+          printf '%s\n' "$GITHUB_SHA" > evidence/SOURCE_REVISION
+          (cd evidence && sha256sum package.json pnpm-lock.yaml audit.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FloraScanAI-verified-dependencies
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
