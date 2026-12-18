@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -24,7 +24,10 @@ const DEFAULT_CONTEXT: PlantContext = { stage: "veg", medium: "soil", strain_typ
 export default function ScanScreen() {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
-  const cameraRef = useRef<CameraView>(null);
+  const cameraRef = useRef<CameraView | null>(null);
+  const captureInFlight = useRef(false);
+  const [scanFocused, setScanFocused] = useState(false);
+  const [appActive, setAppActive] = useState(() => AppState.currentState == null || AppState.currentState === "active");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [photos, setPhotos] = useState<CapturedAngle[]>([]);
@@ -37,10 +40,28 @@ export default function ScanScreen() {
   const [plantId, setPlantId] = useState("");
   const [settings, setSettings] = useState<AnalysisSettings | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparingImage, setPreparingImage] = useState(false);
   const [error, setError] = useState("");
   const [analysis, setAnalysis] = useState<PlantAnalysis | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
   const [completedActions, setCompletedActions] = useState<string[]>([]);
+
+  const showCamera = !!permission?.granted && scanFocused && appActive;
+  const canTakePhoto = showCamera && cameraReady && !busy;
+  const attachCamera = useCallback((view: CameraView | null) => {
+    cameraRef.current = view;
+    setCameraReady(false);
+    setCameraError("");
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => setAppActive(state === "active"));
+    return () => subscription.remove();
+  }, []);
+  useFocusEffect(useCallback(() => {
+    setScanFocused(true);
+    return () => setScanFocused(false);
+  }, []));
 
   const currentAngle = useMemo(() => ANGLES.find((angle) => angle.id === activeAngle)!, [activeAngle]);
   const photoForAngle = useMemo(() => new Map(photos.map((photo) => [photo.angle, photo])), [photos]);
@@ -65,12 +86,13 @@ export default function ScanScreen() {
     setContext((previous) => ({ ...previous, [key]: value }));
   };
 
-  const acceptLocalImage = async (uri: string) => {
+  const acceptLocalImage = async (uri: string, isCurrent: () => boolean = () => true) => {
     const cleaned = await manipulateAsync(uri, [], {
       format: SaveFormat.JPEG,
       compress: 0.86,
       base64: false,
     });
+    if (!isCurrent()) return;
     setPhotos((previous) => [
       ...previous.filter((photo) => photo.angle !== activeAngle),
       { angle: activeAngle, label: currentAngle.title, uri: cleaned.uri },
@@ -81,45 +103,46 @@ export default function ScanScreen() {
   };
 
   const takePhoto = async () => {
-    if (!permission?.granted) {
-      const result = await requestPermission();
-      if (!result.granted) {
-        setError("Für die Kamera ist eine Berechtigung nötig. Du kannst alternativ ein Foto aus der Galerie wählen.");
-        return;
-      }
-    }
-    if (!cameraRef.current || !cameraReady) {
-      setError("Die Kamera wird noch vorbereitet. Warte kurz oder wähle ein Foto aus der Galerie.");
-      return;
-    }
+    const view = cameraRef.current;
+    if (!view || !canTakePhoto || captureInFlight.current) return;
+    captureInFlight.current = true;
+    setPreparingImage(true);
     setBusy(true);
+    const isCurrent = () => cameraRef.current === view;
     try {
-      const captured = await cameraRef.current.takePictureAsync({ quality: 0.9, exif: false, shutterSound: true });
+      const captured = await view.takePictureAsync({ quality: 0.9, exif: false, shutterSound: true });
+      if (!isCurrent()) return;
       if (!captured?.uri) throw new Error("Kein Kamerabild erhalten.");
-      await acceptLocalImage(captured.uri);
+      await acceptLocalImage(captured.uri, isCurrent);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Das Foto konnte nicht aufgenommen werden.");
+      if (isCurrent()) setError(cause instanceof Error ? cause.message : "Das Foto konnte nicht aufgenommen werden.");
     } finally {
+      captureInFlight.current = false;
+      setPreparingImage(false);
       setBusy(false);
     }
   };
 
   const importPhoto = async () => {
-    if (busy) return;
+    if (busy || captureInFlight.current) return;
+    captureInFlight.current = true;
+    setPreparingImage(true);
     setError("");
-    const result = await launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: false,
-      quality: 1,
-      exif: false,
-    });
-    if (result.canceled || !result.assets[0]?.uri) return;
     setBusy(true);
     try {
+      const result = await launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: false,
+        quality: 1,
+        exif: false,
+      });
+      if (result.canceled || !result.assets[0]?.uri) return;
       await acceptLocalImage(result.assets[0].uri);
     } catch {
-      setError("Das Bild ließ sich nicht sicher als bereinigtes JPEG vorbereiten.");
+      setError("Das Foto konnte nicht aus der Galerie übernommen werden.");
     } finally {
+      captureInFlight.current = false;
+      setPreparingImage(false);
       setBusy(false);
     }
   };
@@ -136,7 +159,7 @@ export default function ScanScreen() {
   };
 
   const analyzePhotos = async () => {
-    if (busy) return;
+    if (busy || captureInFlight.current) return;
     if (!photos.length) {
       setError("Nimm zuerst mindestens ein Foto auf.");
       return;
@@ -220,9 +243,9 @@ export default function ScanScreen() {
         </View>
 
         <View style={styles.previewShell}>
-          {permission?.granted ? (
+          {showCamera ? (
             <CameraView
-              ref={cameraRef}
+              ref={attachCamera}
               style={StyleSheet.absoluteFill}
               facing="back"
               mode="picture"
@@ -237,10 +260,14 @@ export default function ScanScreen() {
               <View style={styles.placeholderOrb}><MaterialIcons name="center-focus-strong" size={38} color={Flora.green} /></View>
               <Text style={styles.placeholderTitle}>Ruhig ausrichten</Text>
               <Text style={styles.placeholderCopy}>Scharfes, gleichmäßig beleuchtetes Bild — am besten Blatt, Knoten und Gesamtwuchs getrennt.</Text>
-              <FloraButton label="Kamera freigeben" icon="photo-camera" compact onPress={() => void requestPermission()} />
+              {permission?.granted ? (
+                <Text style={styles.placeholderCopy}>Live-Kamera pausiert.</Text>
+              ) : (
+                <FloraButton label="Kamera freigeben" icon="photo-camera" compact onPress={() => void requestPermission()} />
+              )}
             </View>
           )}
-          <Pressable pointerEvents={permission?.granted ? "auto" : "none"} onPress={markFocus} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Fokuspunkt setzen">
+          <Pressable pointerEvents={showCamera ? "auto" : "none"} onPress={markFocus} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Stelle im Bild markieren">
             <View pointerEvents="none" style={styles.frameOverlay}>
               <View style={[styles.corner, styles.cornerTL]} /><View style={[styles.corner, styles.cornerTR]} />
               <View style={[styles.corner, styles.cornerBL]} /><View style={[styles.corner, styles.cornerBR]} />
@@ -249,7 +276,7 @@ export default function ScanScreen() {
             {focusPoint ? <View pointerEvents="none" style={[styles.focusRing, { left: focusPoint.x - 20, top: focusPoint.y - 20 }]}><View style={styles.focusPoint} /></View> : null}
           </Pressable>
           <View style={styles.cameraTopRow} pointerEvents="box-none">
-            <StatusBadge label={permission?.granted ? cameraReady ? "KAMERA BEREIT" : "VERBINDET" : "VORSCHAU"} tone={permission?.granted && cameraReady ? "green" : "neutral"} icon="videocam" />
+            <StatusBadge label={showCamera ? cameraError ? "KAMERAFEHLER" : cameraReady ? "LIVE-KAMERA" : "VERBINDET" : permission?.granted ? "PAUSIERT" : "VORSCHAU"} tone={showCamera && cameraReady ? "green" : "neutral"} icon="videocam" />
             <View style={{ flexDirection: "row", gap: 8 }}>
               <SmallIconButton icon={flashOn ? "flash-on" : "flash-off"} active={flashOn} label={flashOn ? "Blitz ausschalten" : "Blitz einschalten"} onPress={() => setFlashOn((value) => !value)} />
               <SmallIconButton icon="photo-library" label="Galerie öffnen" onPress={() => void importPhoto()} />
@@ -260,7 +287,7 @@ export default function ScanScreen() {
             <Text style={styles.focusHint}>Autofokus aktiv · Tipp markiert Stelle</Text>
           </View>
           {cameraError ? <View style={styles.cameraError}><Text style={styles.errorText}>Kamera nicht verfügbar: {cameraError}</Text></View> : null}
-          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>FOTOS WERDEN ANALYSIERT</Text></View> : null}
+          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>{preparingImage ? "BILD WIRD VORBEREITET" : "FOTOS WERDEN ANALYSIERT"}</Text></View> : null}
         </View>
 
         <View style={styles.activeAngleRow}>
@@ -269,7 +296,7 @@ export default function ScanScreen() {
             <Text style={styles.angleTitle}>{currentAngle.title}</Text>
             <Text style={styles.angleHint}>{currentAngle.hint}</Text>
           </View>
-          <Pressable onPress={() => void takePhoto()} disabled={!cameraReady || busy} style={({ pressed }) => [styles.shutter, (!cameraReady || busy) && styles.shutterDisabled, pressed && { transform: [{ scale: 0.96 }] }]} accessibilityRole="button" accessibilityLabel="Foto aufnehmen">
+          <Pressable onPress={() => void takePhoto()} disabled={!canTakePhoto} style={({ pressed }) => [styles.shutter, !canTakePhoto && styles.shutterDisabled, pressed && { transform: [{ scale: 0.96 }] }]} accessibilityRole="button" accessibilityLabel="Foto aufnehmen">
             <View style={styles.shutterInner}><MaterialIcons name="photo-camera" size={22} color={Flora.bg} /></View>
           </Pressable>
           <Text style={styles.shutterNote}>{photoForAngle.has(activeAngle) ? "Ersetzen" : "Aufnehmen"}</Text>
@@ -350,8 +377,9 @@ export default function ScanScreen() {
             <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
           </Pressable>
         )}
-        <FloraButton label={busy ? "Analyse läuft…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
-        {busy && settings?.provider === "local" && (
+        <Text style={styles.legalHint}>Die Live-Vorschau wird nicht übertragen. Die Analyse startet erst nach deiner Auswahl.</Text>
+        <FloraButton label={busy ? preparingImage ? "Bild wird vorbereitet…" : "Analyse läuft…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        {busy && !preparingImage && settings?.provider === "local" && (
           <Text accessibilityLiveRegion="polite" style={styles.demoText}>
             Dein Server prüft die Fotos. Das kann bis zu fünf Minuten dauern.
           </Text>
