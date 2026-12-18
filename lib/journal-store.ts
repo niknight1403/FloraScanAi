@@ -143,7 +143,12 @@ function updateWebData(update: (data: JournalData) => JournalData): Promise<void
 }
 
 async function getDatabase() {
-  if (!databasePromise) databasePromise = SQLite.openDatabaseAsync("florascan.db");
+  if (!databasePromise) {
+    databasePromise = SQLite.openDatabaseAsync("florascan.db").catch((error: unknown) => {
+      databasePromise = null;
+      throw error;
+    });
+  }
   return databasePromise;
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
+import { AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -23,7 +23,7 @@ const DEFAULT_CONTEXT: PlantContext = {};
 
 export default function ScanScreen() {
   const router = useRouter();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, refreshPermission] = useCameraPermissions();
   const [session] = useState(createScanSession);
   const [preview, setPreview] = useState(false);
   const cameraRef = useRef<CameraView>(null);
@@ -60,6 +60,15 @@ export default function ScanScreen() {
     };
     updatePreview(AppState.currentState ?? "active");
     const subscription = AppState.addEventListener("change", updatePreview);
+    const refreshCamera = () => {
+      if (AppState.currentState === "active") {
+        void refreshPermission().catch(() => {
+          if (active) setError("Kamerazugriff konnte nicht geprüft werden. Die Galerie bleibt verfügbar.");
+        });
+      }
+    };
+    const cameraSubscription = AppState.addEventListener("change", refreshCamera);
+    refreshCamera();
     void initializeJournal()
       .then(() => Promise.all([listPlants(), loadAnalysisSettings()] as const))
       .then(([loadedPlants, loadedSettings]) => {
@@ -74,9 +83,24 @@ export default function ScanScreen() {
     return () => {
       active = false;
       subscription.remove();
+      cameraSubscription.remove();
       updatePreview("inactive");
     };
-  }, [session]));
+  }, [session, refreshPermission]));
+
+  const cameraBlocked = permission?.canAskAgain === false && !permission.granted;
+  const enableCamera = async () => {
+    try {
+      if (cameraBlocked && Platform.OS !== "web") {
+        await Linking.openSettings();
+        return;
+      }
+      const result = await requestPermission();
+      setError(result.granted ? "" : "Kamera gesperrt. Erlaube den Zugriff in den Einstellungen oder nutze die Galerie.");
+    } catch {
+      setError("Kamera nicht verfügbar. Wähle ein Bild aus der Galerie.");
+    }
+  };
 
   const setContextValue = <K extends keyof PlantContext>(key: K, value: PlantContext[K]) => {
     setContext((previous) => ({ ...previous, [key]: value }));
@@ -239,6 +263,11 @@ export default function ScanScreen() {
           <View style={styles.scanCount}><Text style={styles.scanCountTop}>{photos.length}/3</Text><Text style={styles.scanCountBottom}>WINKEL</Text></View>
         </View>
 
+        {Platform.OS !== "web" && settings?.apiEndpoint === "http://localhost:3000" ? (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")} style={styles.errorBox}>
+            <Text style={styles.errorText}>Die KI sucht den Server auf diesem Gerät. Externen Server im Setup einrichten →</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.previewShell}>
           {permission?.granted && preview ? (
             <CameraView
@@ -257,7 +286,7 @@ export default function ScanScreen() {
               <View style={styles.placeholderOrb}><MaterialIcons name="center-focus-strong" size={38} color={Flora.green} /></View>
               <Text style={styles.placeholderTitle}>Ruhig ausrichten</Text>
               <Text style={styles.placeholderCopy}>Scharfes, gleichmäßig beleuchtetes Bild — am besten Blatt, Knoten und Gesamtwuchs getrennt.</Text>
-              <FloraButton label="Kamera freigeben" icon="photo-camera" compact onPress={() => void requestPermission()} />
+              <FloraButton label={cameraBlocked && Platform.OS !== "web" ? "App-Einstellungen" : "Kamera freigeben"} icon="photo-camera" compact onPress={() => void enableCamera()} />
             </View>
           )}
           <Pressable pointerEvents={permission?.granted ? "auto" : "none"} onPress={markFocus} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Fokuspunkt setzen">
