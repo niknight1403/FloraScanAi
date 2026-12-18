@@ -27,10 +27,14 @@ jobs:
           corepack pnpm test
           corepack pnpm build
       - name: Check targeted advisories and capture the exact manifest
+        timeout-minutes: 8
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           set -eu
+          ulimit -c 0
           mkdir evidence
-          corepack pnpm audit --prod --json > evidence/audit.json || true
+          corepack pnpm audit --prod --json > evidence/audit.json || test -s evidence/audit.json
           node <<'JS'
           const d = require("./evidence/audit.json");
           if (!d.metadata || !d.advisories) throw Error("No usable audit result");
