@@ -150,8 +150,33 @@ describe("Vision adapter", () => {
     expect(url).toBe("http://127.0.0.1:11434/v1/chat/completions");
     expect(init?.redirect).toBe("error");
     expect(new Headers(init?.headers).has("authorization")).toBe(false);
-    expect(JSON.parse(String(init?.body)).model).toBe("local-vision");
+    const body = JSON.parse(String(init?.body));
+    expect(body.model).toBe("local-vision");
+    expect(body.response_format.type).toBe("json_schema");
+    const fields = body.response_format.json_schema.schema.properties;
+    expect(fields.plant_sex_estimate.enum).toContain("undetermined");
+    expect(fields).not.toHaveProperty("mode");
     expect(String(init?.body)).toContain("data:image/png;base64,YWJj");
+  });
+
+  it("allows more than 45 seconds for CPU inference and does not resubmit on timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      process.env.VISION_PROVIDER = "local";
+      const send = vi.fn((_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+        }));
+      vi.stubGlobal("fetch", send);
+      const pending = analyzePlantWithVision([{ mimeType: "image/png", bytes: Buffer.from("abc") }], {}, "local");
+      await vi.advanceTimersByTimeAsync(46_000);
+      expect(send.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(255_000);
+      expect((await pending).mode).toBe("safe_fallback");
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("requires server opt-in before local inference", async () => {
