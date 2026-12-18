@@ -52,3 +52,12 @@ Der Community-Tab enthält derzeit NRW-/Rechtsquellenkarten und klar als Demo ma
 ## Hinweis
 
 Die Bildausgabe ist probabilistisch, keine medizinische Beratung und keine Garantie für Diagnose oder Ertrag. Kultivierungsmaßnahmen nur unter Beachtung der örtlich geltenden Gesetze durchführen. Nutzerfotos werden erst nach explizitem Scan-Aufruf übertragen; die Aufnahme wird lokal als JPEG neu kodiert, um EXIF-Metadaten zu entfernen.
+
+
+## Fotoanalyse ohne Cloud-Schlüssel
+
+Auf dem Rechner des FloraScan-Servers muss ein lokaler Bilddienst unter `http://127.0.0.1:11434/v1/chat/completions` laufen. Er muss Bilddaten als Data-URL und JSON-Antworten unterstützen. Mit installiertem Ollama den Dienst starten und das Modell einmalig mit `ollama pull gemma3:4b` herunterladen. Der Download benötigt Speicherplatz und Netzwerkvolumen.
+
+Den API-Server mit `VISION_PROVIDER=local VISION_LOCAL_MODEL=gemma3:4b pnpm dev:server` starten. Unter Einstellungen die erreichbare FloraScan-API-Adresse und „Lokal am Server“ wählen und speichern. Für die installierte App eine geschützte HTTPS-Verbindung verwenden. Den Modellport nicht öffentlich freigeben. Die Fotos verlassen das Telefon und werden auf dem eigenen Server verarbeitet. Die lokale Route folgt keinen Weiterleitungen und wechselt bei Fehlern nicht zu einem Cloud-Dienst.
+
+Für die Abnahme Gesamtansicht und scharfe Nahaufnahme eines Knotens derselben Pflanze verwenden. Schätzungen anhand unabhängig bestimmter Referenzbilder prüfen. Bei unklaren Vorblüten muss die Einschätzung offen bleiben. Die automatisierten Schnittstellentests prüfen keine botanische Trefferquote.
