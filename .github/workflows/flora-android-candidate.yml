@@ -2,7 +2,7 @@ name: FloraScan Android candidate
 
 on:
   push:
-    branches: [dot/florascan-android-rc]
+    branches: [dot/florascan-android-rc, 'release/florascan-*']
   workflow_dispatch:
 
 permissions:
@@ -34,9 +34,14 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile
           corepack pnpm check
+          corepack pnpm lint
           corepack pnpm test
           node --experimental-vm-modules --test tests/*.node.mjs
           corepack pnpm build
+      - name: Export web build
+        run: |
+          corepack pnpm exec expo export --platform web
+          test -s dist/index.html
       - name: Build standalone test APK
         run: |
           set -euo pipefail

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.1.1 — Release-Kandidat
+
+- Live-Kamera pausiert bei Tabwechsel und im Hintergrund.
+- Fehler beim Scan verwerfen die aufgenommenen Fotos nicht. Der Server-Verbindungscheck hilft beim Einrichten.
+- Lokale Bildanalyse erhält mehr Zeit für CPU-basierte Vision-Modelle.
+- Android-Freigabe verlangt die hinterlegte Signatur; vorhandene Releases werden nicht überschrieben.
+
 ## 1.1.0 — 18. Dezember 2026
 
 Erste veröffentlichte Version. Schwerpunkt: der Scan-Ablauf funktioniert vom Foto bis zum sichtbaren Ergebnis, auch im Web und ohne Cloud-Schlüssel.

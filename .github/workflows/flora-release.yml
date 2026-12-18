@@ -35,6 +35,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Check release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_IDENTITY: ${{ vars.ANDROID_CERT_SHA256 }}
+          KEYSTORE_CONFIGURED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          STORE_PASSWORD_CONFIGURED: ${{ secrets.ANDROID_STORE_PASSWORD != '' }}
+          KEY_ALIAS_CONFIGURED: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          KEY_PASSWORD_CONFIGURED: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version=$(node -p "require('./package.json').version")
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            main=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+            [[ "$GITHUB_SHA" == "$main" ]]
+          fi
+          expected=$(printf '%s' "$SIGNING_IDENTITY" | tr -d ':' | tr 'A-F' 'a-f')
+          if [[ ! $expected =~ ^[0-9a-f]{64}$ || "$KEYSTORE_CONFIGURED" != true ||
+                "$STORE_PASSWORD_CONFIGURED" != true || "$KEY_ALIAS_CONFIGURED" != true ||
+                "$KEY_PASSWORD_CONFIGURED" != true ]]; then
+            echo "::error::Android release signing is not fully configured. No APK was published."
+            exit 1
+          fi
       - name: Verify source
         run: |
           corepack pnpm install --frozen-lockfile
@@ -82,6 +105,7 @@ jobs:
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$build_tools/aapt" dump badging "$apk" > out/badging.txt
           head -1 out/badging.txt
+          grep -q "name='space.manus.florascan.t007743998736053'" out/badging.txt
           grep -q "versionName='$version'" out/badging.txt
           expected_code=$(grep -oP 'versionCode:\s*\K[0-9]+' app.config.ts | head -1)
           test -n "$expected_code"
@@ -105,11 +129,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          assets="out/FloraScanAI-*.apk out/FloraScanAI-*-web.zip out/SHA256SUMS out/SOURCE_REVISION out/badging.txt out/signature.txt"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" $assets --clobber
-          else
-            gh release create "$tag" $assets \
-              --title "FloraScan AI ${tag#v}" \
-              --notes "Automatisch gebaut aus $GITHUB_SHA. Änderungen: siehe CHANGELOG.md. Das APK ist mit dem Debug-Zertifikat signiert und nicht für den Play Store gedacht."
-          fi
+          gh release create "$tag" out/FloraScanAI-*.apk out/FloraScanAI-*-web.zip \
+            out/SHA256SUMS out/SOURCE_REVISION out/badging.txt out/signature.txt \
+            --verify-tag --title "FloraScan AI ${tag#v}" \
+            --notes "Gebaut aus $GITHUB_SHA. Änderungen: siehe CHANGELOG.md. Die APK wurde mit dem hinterlegten Release-Zertifikat signiert. Bei einer älteren Installation mit abweichender Signatur ist kein Direkt-Update möglich."
