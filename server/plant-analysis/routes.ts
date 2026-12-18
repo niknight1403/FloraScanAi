@@ -1,7 +1,7 @@
 import { detectImageMime } from "./image-mime";
 import type { Express, NextFunction, Request, Response } from "express";
 import multer from "multer";
-import { AnalyzePlantRequestSchema, type PlantContext } from "@shared/plant-analysis";
+import { AnalyzePlantRequestSchema, CANNABIS_ANALYSIS_PROFILE, legacyPlantAnalysisResponse, type PlantContext } from "@shared/plant-analysis";
 import { analyzePlantWithVision, type VisionImage } from "./vision-adapter";
 import { resolveVisionPolicy } from "./vision-policy";
 
@@ -147,7 +147,7 @@ export function registerPlantAnalysisRoutes(app: Express) {
         );
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Analysis-Mode", analysis.mode);
-        res.status(200).json(analysis);
+        res.status(200).json(req.body?.analysis_profile === CANNABIS_ANALYSIS_PROFILE ? analysis : legacyPlantAnalysisResponse(analysis));
       } catch {
         if (!res.headersSent) res.status(500).json({ error: "analysis_failed" });
       } finally {

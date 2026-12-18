@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { makeSafeFallback, type PlantAnalysis, type ActionableRecommendation } from "@shared/plant-analysis";
+import { CUTTING_ACTION_TYPES, applyCutReview, makeSafeFallback, type PlantAnalysis, type ActionableRecommendation } from "@shared/plant-analysis";
 import { Flora, FloraButton, SectionTitle, StatusBadge, Surface } from "@/components/flora-ui";
 
 const typeNames: Record<ActionableRecommendation["type"], string> = {
@@ -20,18 +21,21 @@ const priorityTone = (priority: ActionableRecommendation["priority"]) =>
   priority === "high" ? "red" : priority === "medium" ? "amber" : "green";
 
 export function AnalysisResult({
-  analysis,
+  analysis: scannedAnalysis,
+  photos,
   completedActions,
   onToggleAction,
   onNewScan,
   onOpenJournal,
 }: {
   analysis: PlantAnalysis;
+  photos: readonly { label: string; uri: string }[];
   completedActions: string[];
   onToggleAction: (actionId: string, completed: boolean) => void;
   onNewScan: () => void;
   onOpenJournal: () => void;
 }) {
+  const analysis = applyCutReview(scannedAnalysis, photos.length);
   const identityConfirmed =
     analysis.plant_identification === "cannabis" &&
     analysis.plant_identification_confidence >= 0.8 &&
@@ -54,12 +58,17 @@ export function AnalysisResult({
     ? makeSafeFallback("Die Analyse ist zu unsicher. Bitte warte und nimm klarere Fotos auf.").actionable_recommendations
     : safeRecommendations;
 
+  const cut = !isUncertain && analysis.mode === "live"
+    ? recommendations.find((action) => CUTTING_ACTION_TYPES.has(action.type))
+    : undefined;
+  const stress = isUncertain || analysis.mode !== "live" ? undefined : analysis.visible_stress;
+
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.topline}>
         <View>
-          <Text style={styles.kicker}>SCAN-ERGEBNIS</Text>
-          <Text style={styles.title}>Dein nächster Schritt</Text>
+          <Text style={styles.kicker}>CANNABIS · FOTOANALYSE</Text>
+          <Text style={styles.title}>Zustand &amp; Pflege</Text>
         </View>
         <StatusBadge
           label={analysis.mode === "fixture" ? "BEISPIEL" : analysis.mode === "safe_fallback" ? "WARTEN" : "KI-ANALYSE"}
@@ -75,11 +84,13 @@ export function AnalysisResult({
         </View>
       ) : null}
 
+      <SectionTitle title="Pflanzengesundheit" caption="Sichtbare Zeichen, keine Ferndiagnose" />
+      <Text style={styles.muted}>{stress === "visible" ? "Stressanzeichen auf den Fotos sichtbar." : stress === "not_seen" ? "Auf diesen Fotos kein eindeutiger Stress. Wurzeln und Substrat sind damit nicht beurteilt." : "Stress anhand dieser Fotos nicht sicher beurteilbar."}</Text>
       <Surface style={styles.scoreCard}>
         <View style={styles.scoreWrap}>
           <View style={[styles.scoreRing, { borderColor: healthTone }]}>
             <Text style={[styles.scoreValue, { color: healthTone }]}>{healthLabel}</Text>
-            <Text style={styles.scoreCaption}>GESUNDHEIT</Text>
+            <Text style={styles.scoreCaption}>BILDSCORE</Text>
           </View>
         </View>
         <View style={styles.scoreDetails}>
@@ -90,6 +101,7 @@ export function AnalysisResult({
         </View>
       </Surface>
 
+      <SectionTitle title="Art, Phase & Vorblüten" caption="Pflanzenmerkmale aus deinen Aufnahmen" />
       <Surface style={styles.identityCard}>
         <View style={styles.identityHeader}>
           <View style={{ flex: 1 }}>
@@ -136,6 +148,25 @@ export function AnalysisResult({
         ) : null}
       </Surface>
 
+      <Surface style={styles.identityCard}>
+        <SectionTitle title="Schnittprüfung" caption={cut ? "Ein möglicher Schnittpunkt, bitte an der Pflanze abgleichen" : "Vorerst nichts abschneiden"} />
+        {cut?.cut_evidence ? (
+          <View>
+            <Text style={styles.identityTitle}>{cut.cut_evidence.target}</Text>
+            <Text style={styles.identityEvidence}>{cut.cut_evidence.photos.map((number) => `Foto ${number} · ${photos[number - 1]?.label ?? "Aufnahme"}`).join(" / ")}</Text>
+            <View style={styles.evidenceRow}>
+              {cut.cut_evidence.photos.map((number) => (
+                <View key={number} style={styles.evidenceTile}>
+                  <Image source={{ uri: photos[number - 1]?.uri }} contentFit="contain" style={styles.evidenceImage} accessibilityLabel={`Foto ${number}: ${photos[number - 1]?.label}`} />
+                  <Text style={styles.identityNote}>Foto {number}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.identityNote}>Nur erwägen, wenn du dieselbe Stelle an der Pflanze eindeutig wiederfindest.</Text>
+          </View>
+        ) : <Text style={styles.identityNote}>Fehlt ein eindeutiger Schnittpunkt, fotografiere dieselbe Stelle aus zwei Blickwinkeln.</Text>}
+      </Surface>
+
       {isUncertain ? (
         <View style={styles.waitBanner}>
           <MaterialIcons name="photo-camera" size={20} color={Flora.amber} />
@@ -161,7 +192,7 @@ export function AnalysisResult({
       ) : null}
 
       <View style={{ marginTop: 21 }}>
-        <SectionTitle title="Empfehlungen" caption={`${recommendations.length} nächste Schritte`} />
+        <SectionTitle title="Was du jetzt prüfen kannst" caption={`${recommendations.length} Hinweise aus dem Scan`} />
         {recommendations.map((action) => {
           const done = completedActions.includes(action.id);
           return (
@@ -238,6 +269,9 @@ function actionIcon(type: ActionableRecommendation["type"]): keyof typeof Materi
 }
 
 const styles = StyleSheet.create({
+  evidenceRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  evidenceTile: { flex: 1, minWidth: 0 },
+  evidenceImage: { width: "100%", aspectRatio: 1, borderRadius: 10, backgroundColor: Flora.bg },
   root: { flex: 1, backgroundColor: Flora.bg },
   content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
   topline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 },
