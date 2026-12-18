@@ -1,0 +1,26 @@
+title = "FloraScan AI secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "florascan-openai-key"
+description = "OpenAI API key"
+regex = '''sk-(?:proj-)?[A-Za-z0-9_-]{24,}'''
+keywords = ["sk-"]
+
+[[rules]]
+id = "florascan-openrouter-key"
+description = "OpenRouter API key"
+regex = '''sk-or-v1-[A-Za-z0-9]{32,}'''
+keywords = ["sk-or-v1-"]
+
+[[rules]]
+id = "florascan-gemini-key"
+description = "Google Gemini API key"
+regex = '''AIza[0-9A-Za-z_-]{35}'''
+keywords = ["AIza"]
+
+[allowlist]
+description = "The checked-in example contains variable names only, no credentials."
+paths = ['''\.env\.example$''']

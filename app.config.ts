@@ -30,9 +30,6 @@ const env = {
   // App branding - update these values directly (do not use env vars)
   appName: "FloraScan AI",
   appSlug: "florascan",
-  // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
-  // Leave empty to use the default icon from assets/images/icon.png
-  logoUrl: "",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
   androidPackage: bundleId,
@@ -59,32 +56,33 @@ const publicRuntime = {
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
 };
 
-const config: ExpoConfig = {
+const config: ExpoConfig & { logoUrl: string } = {
   name: env.appName,
   slug: env.appSlug,
   version: "1.0.0",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
+  logoUrl: "./assets/images/icon.png",
   scheme: env.scheme,
-  userInterfaceStyle: "automatic",
+  userInterfaceStyle: "dark",
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+      "ITSAppUsesNonExemptEncryption": false,
+    },
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#E6F4FE",
+      backgroundColor: "#07090E",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "CAMERA", "READ_MEDIA_IMAGES"],
     intentFilters: [
       {
         action: "VIEW",
@@ -106,7 +104,27 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-asset",
+    "expo-image",
     "expo-router",
+    "expo-secure-store",
+    "expo-sqlite",
+    "expo-status-bar",
+    [
+      "expo-camera",
+      {
+        cameraPermission: "FloraScan braucht die Kamera, um Pflanzenbilder aufzunehmen.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "FloraScan braucht Zugriff auf ausgewählte Pflanzenfotos.",
+        cameraPermission: "FloraScan braucht die Kamera, um Pflanzenbilder aufzunehmen.",
+        microphonePermission: false,
+      },
+    ],
     [
       "expo-audio",
       {
@@ -126,9 +144,9 @@ const config: ExpoConfig = {
         image: "./assets/images/splash-icon.png",
         imageWidth: 200,
         resizeMode: "contain",
-        backgroundColor: "#ffffff",
+        backgroundColor: "#07090E",
         dark: {
-          backgroundColor: "#000000",
+          backgroundColor: "#07090E",
         },
       },
     ],
