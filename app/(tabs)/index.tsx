@@ -105,6 +105,7 @@ export default function ScanScreen() {
   };
 
   const importPhoto = async () => {
+    if (busy) return;
     setError("");
     const result = await launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -135,6 +136,7 @@ export default function ScanScreen() {
   };
 
   const analyzePhotos = async () => {
+    if (busy) return;
     if (!photos.length) {
       setError("Nimm zuerst mindestens ein Foto auf.");
       return;
@@ -258,7 +260,7 @@ export default function ScanScreen() {
             <Text style={styles.focusHint}>Autofokus aktiv · Tipp markiert Stelle</Text>
           </View>
           {cameraError ? <View style={styles.cameraError}><Text style={styles.errorText}>Kamera nicht verfügbar: {cameraError}</Text></View> : null}
-          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>BILD WIRD VORBEREITET</Text></View> : null}
+          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>FOTOS WERDEN ANALYSIERT</Text></View> : null}
         </View>
 
         <View style={styles.activeAngleRow}>
@@ -348,11 +350,16 @@ export default function ScanScreen() {
             <Text style={styles.demoLink}>Live-Analyse einrichten · Fotos bleiben im Demo-Modus lokal</Text>
           </Pressable>
         )}
-        <FloraButton label={busy ? "Analyse wird vorbereitet…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        <FloraButton label={busy ? "Analyse läuft…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        {busy && settings?.provider === "local" && (
+          <Text accessibilityLiveRegion="polite" style={styles.demoText}>
+            Dein Server prüft die Fotos. Das kann bis zu fünf Minuten dauern.
+          </Text>
+        )}
         <View style={styles.demoRow}>
           <MaterialIcons name="science" size={15} color={Flora.amber} />
           <Text style={styles.demoText}>Ohne Live-Key testen: </Text>
-          <Pressable onPress={startDemo}><Text style={styles.demoLink}>Beispielanalyse öffnen</Text></Pressable>
+          <Pressable disabled={busy} onPress={startDemo}><Text style={styles.demoLink}>Beispielanalyse öffnen</Text></Pressable>
         </View>
         <Text style={styles.legalHint}>Wahrscheinlichkeitsbasierte Bildhinweise · keine medizinische Beratung · örtliche Gesetze beachten</Text>
       </ScrollView>
