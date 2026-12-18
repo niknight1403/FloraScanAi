@@ -6,6 +6,11 @@ function isPrivateIpv4(host: string) {
     (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31);
 }
 
+/** Loopback and emulator-host aliases never leave the device, so plain HTTP stays local there. */
+function isLoopbackHost(host: string) {
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "10.0.2.2";
+}
+
 export function normalizeApiEndpoint(value: string, allowLocalHttp = typeof __DEV__ !== "undefined" && __DEV__) {
   let parsed: URL;
   try {
@@ -19,7 +24,10 @@ export function normalizeApiEndpoint(value: string, allowLocalHttp = typeof __DE
   if (parsed.protocol === "https:") return parsed.toString().replace(/\/$/, "");
 
   const host = parsed.hostname.toLowerCase();
-  const isLocalHost = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "10.0.2.2" || host.endsWith(".local");
+  const isLocalHost = isLoopbackHost(host) || host.endsWith(".local");
+  if (parsed.protocol === "http:" && isLoopbackHost(host)) {
+    return parsed.toString().replace(/\/$/, "");
+  }
   if (allowLocalHttp && parsed.protocol === "http:" && (isLocalHost || isPrivateIpv4(host))) {
     return parsed.toString().replace(/\/$/, "");
   }

@@ -28,6 +28,10 @@ Fehlt die Live-Konfiguration oder ist der Dienst nicht verfügbar, zeigt die App
 
 Web-Journal-Schreibvorgänge werden innerhalb einer App-Instanz serialisiert; sofern Web Locks unterstützt werden, auch zwischen kooperierenden Tabs derselben Origin. Ohne Web Locks oder mit älteren App-Versionen nur einen Tab bearbeiten. Die Schutzmechanismen sind nicht mit realen Browsern abgenommen.
 
+## Stand der Fertigstellung
+
+Der Durchlauf vom 18. Dezember 2026 hat den Scan-Ablauf bis zum sichtbaren Ergebnis lauffähig gemacht: Web-Upload, Loopback-Adressen, Reparatur von Modellantworten, strukturierte Ausgabe mit Schema-Fallback und ein geschärfter Prompt. Was geprüft wurde und was offen bleibt, steht in `FERTIGSTELLUNG_2026-12-18.md`.
+
 ## Tests und Prüfungen
 
 Auf einem vernetzten Entwicklungsrechner:

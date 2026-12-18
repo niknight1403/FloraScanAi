@@ -10,6 +10,8 @@ test('analysis client passes one signal to image conversion and API, including r
     globalThis.fetch=async (url,options) => { calls.push({url:String(url),options}); return String(url).startsWith('data:') ? new Response(new Blob(['jpeg'],{type:'image/jpeg'})) : new Response(JSON.stringify({mode:'live'})); };
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
+      'react-native':{Platform:{OS:'android'}},
+      'react-native':{Platform:{OS:'android'}},
       '@shared/plant-analysis-fixture':{getDemoPlantAnalysis:()=>({mode:'fixture'})},
       '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
@@ -30,6 +32,8 @@ test('legacy server fixture is rejected instead of shown as a real scan', async 
     globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({mode:'fixture'}));};
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
+      'react-native':{Platform:{OS:'android'}},
+      'react-native':{Platform:{OS:'android'}},
       '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
       './request-timeout':{withRequestTimeout:async fn=>fn(signal)}
@@ -47,6 +51,8 @@ test('server default does not invent provider or model parameters', async () => 
     globalThis.fetch=async (_url,options)=>{sent=options.body;return new Response(JSON.stringify({mode:'live'}));};
     const modules={
       'expo-constants':{default:{expoConfig:{extra:{}}}},
+      'react-native':{Platform:{OS:'android'}},
+      'react-native':{Platform:{OS:'android'}},
       '@shared/plant-analysis':{PlantAnalysisResponseSchema:{parse:value=>value},makeSafeFallback:()=>({mode:'safe_fallback'})},
       './api-url':{normalizeApiEndpoint:value=>value},
       './request-timeout':{withRequestTimeout:async fn=>fn(signal)},

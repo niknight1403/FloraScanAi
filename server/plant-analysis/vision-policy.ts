@@ -36,7 +36,9 @@ export function resolveVisionPolicy(
   const allowedProviders = configuredAllowlist.length ? configuredAllowlist : [configured];
   if (!allowedProviders.includes(provider)) return { allowed: false, reason: "provider_not_allowed" };
 
-  const modelSetting = provider === configured ? env.VISION_MODEL?.trim() : undefined;
+  const modelSetting = provider === configured
+    ? (provider === "local" ? env.VISION_LOCAL_MODEL?.trim() || env.VISION_MODEL?.trim() : env.VISION_MODEL?.trim())
+    : undefined;
   const defaultModel = modelSetting || DEFAULT_MODELS[provider];
   const model = requestedModel?.trim() || defaultModel;
   const configuredModels = csv(env[`VISION_ALLOWED_MODELS_${provider.toUpperCase()}`]);

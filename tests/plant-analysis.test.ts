@@ -252,6 +252,14 @@ describe("Analysis API address safety", () => {
     expect(() => normalizeApiEndpoint("http://192.168.1.23:3000", false)).toThrow();
   });
 
+  it("keeps loopback HTTP usable in release builds while remote hosts stay HTTPS-only", () => {
+    expect(normalizeApiEndpoint("http://localhost:3000", false)).toBe("http://localhost:3000");
+    expect(normalizeApiEndpoint("http://127.0.0.1:3000/", false)).toBe("http://127.0.0.1:3000");
+    expect(normalizeApiEndpoint("http://10.0.2.2:3000", false)).toBe("http://10.0.2.2:3000");
+    expect(() => normalizeApiEndpoint("http://192.168.1.23:3000", false)).toThrow();
+    expect(() => normalizeApiEndpoint("http://api.florascan.example", false)).toThrow();
+  });
+
   it("rejects credentials and query parameters in the configured API base", () => {
     expect(() => normalizeApiEndpoint("https://user:password@api.florascan.example", false)).toThrow();
     expect(() => normalizeApiEndpoint("https://api.florascan.example?token=secret", false)).toThrow();

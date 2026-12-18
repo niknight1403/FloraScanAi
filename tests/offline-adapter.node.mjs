@@ -9,7 +9,7 @@ import { normalizeProviderBaseUrl } from '../server/plant-analysis/provider-url.
 async function adapter() {
   const identity = x => x;
   const modules = {
-    '@shared/plant-analysis': {enforceConfidenceGuardrail:identity,enforceCannabisIdentityGuardrail:identity,enforcePlantSexGuardrail:identity,makeSafeFallback:() => ({mode:'safe_fallback'}),PlantAnalysisResponseSchema:{parse:identity}},
+    '@shared/plant-analysis': {enforceConfidenceGuardrail:identity,enforceCannabisIdentityGuardrail:identity,enforcePlantSexGuardrail:identity,coerceProviderAnalysis:(value)=>({...value,mode:'live'}),PLANT_ANALYSIS_JSON_SCHEMA:undefined,makeSafeFallback:() => ({mode:'safe_fallback'}),PlantAnalysisResponseSchema:{parse:identity}},
     '@shared/plant-analysis-fixture': {getDemoPlantAnalysis:() => ({mode:'fixture'})},
     './vision-policy': {DEFAULT_MODELS:policy.DEFAULT_MODELS},
     './provider-url': {normalizeProviderBaseUrl},

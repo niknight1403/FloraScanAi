@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 import { PlantAnalysisResponseSchema, makeSafeFallback, type PlantContext, type PlantAnalysis } from "@shared/plant-analysis";
 import type { CapturedAngle } from "./journal-store";
 import { normalizeApiEndpoint } from "./api-url";
@@ -37,12 +38,12 @@ export async function requestPlantAnalysis(
     if (settings.model.trim()) form.append("model", settings.model.trim());
 
     for (const photo of photos) {
-      const normalized = photo.uri.startsWith("data:")
-        ? await (await fetch(photo.uri, { signal })).blob()
-        : null;
       const filename = `${photo.angle}-${Date.now()}.jpg`;
-      if (normalized) {
-        form.append("images", normalized, filename);
+      // React Native accepts {uri,name,type} parts; browsers only send real File/Blob parts.
+      const needsBlob = Platform.OS === "web" || photo.uri.startsWith("data:") || photo.uri.startsWith("blob:");
+      if (needsBlob) {
+        const response = await fetch(photo.uri, { signal });
+        form.append("images", await response.blob(), filename);
       } else {
         form.append("images", {
           uri: photo.uri,
