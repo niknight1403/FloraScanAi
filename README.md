@@ -98,3 +98,21 @@ Für die Abnahme Gesamtansicht und scharfe Nahaufnahme eines Knotens derselben P
 Bei laufendem lokalem Modell prüft `pnpm exec tsx scripts/check-local-vision.ts female bild1.jpg male bild2.jpg` den vollständigen HTTP-Upload über einen temporären Server auf dem eigenen Rechner. Pro Bild das erwartete Ergebnis voranstellen (`female`, `male`, `intersex` oder `undetermined`). Nur unabhängig bestätigte Fotos verwenden. Die Modellanfrage enthält weder Dateinamen noch Sollwerte. Das Skript meldet Abweichungen, fehlende Empfehlungen und Ersatzergebnisse mit einem Fehlercode. Es prüft die technische Verarbeitung und die Übereinstimmung mit den Sollwerten. Die inhaltliche Qualität der Empfehlungen separat beurteilen.
 
 Für langsame lokale CPU-Analysen gilt eine Frist von fünf Minuten je Scan. Bei Zeitüberschreitung wird der lokale Auftrag nicht erneut gesendet. Ein vorgeschalteter Proxy muss lange Anfragen erlauben.
+
+## Private Fotogalerie
+
+Unter **Galerie → Fotos hinzufügen** können bis zu 16 Bilder gemeinsam ausgewählt werden.
+Die App speichert verkleinerte JPEG-Kopien im lokalen App-Speicher, keine Foto-URIs aus einem temporären Cache.
+Der Import verschickt keine Fotos und startet keine Analyse. Für eine Serveranalyse den Scan-Tab und dessen bewusste Upload-Aktion verwenden.
+
+## 10-Sekunden-Live-Scan
+
+Im Scan-Tab einen Aufnahmewinkel wählen und **10-Sekunden-Live-Scan** starten.
+Die App bewertet während der Kameravorschau in kurzen Abständen kleine Einzelbilder.
+Pfeile und Hinweise im Sucher reagieren auf erkennbare grüne Bildbereiche und helfen
+beim Zentrieren und Einrahmen. Das ist keine KI-Pflanzenerkennung oder Messung
+des realen Abstands; grüner Hintergrund, Licht und Bildausschnitt beeinflussen das Ergebnis.
+Nach 10 Sekunden übernimmt die App das am besten bewertete passende Einzelbild für
+den gewählten Winkel. Sonst bleiben vorhandene Bilder unverändert. Abbruch und
+Verlassen des Tabs übernehmen kein Bild. Die App speichert kein Video, nimmt
+keinen Ton auf und sendet nichts, bis man separat **Fotos analysieren** antippt.
