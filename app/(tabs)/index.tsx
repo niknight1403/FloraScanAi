@@ -7,6 +7,9 @@ import { useFocusEffect, useRouter } from "expo-router";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, StatusBadge, Surface } from "@/components/flora-ui";
 import { AnalysisResult } from "@/components/analysis-result";
+import { LiveScanOverlay } from "@/components/live-scan-overlay";
+import { createHintFilter, GUIDED_SAMPLE_MS, GUIDED_SCAN_MS, type ScanHint } from "@/lib/live-scan-guide";
+import { discardLocalScanFile, inspectLocalScanFrame } from "@/lib/live-scan-frame";
 import { createScanSession } from "@/lib/scan-session";
 import type { PlantAnalysis, PlantContext } from "@shared/plant-analysis";
 import { requestPlantAnalysis, type AnalysisSettings } from "@/lib/plant-analysis-api";
@@ -27,6 +30,10 @@ export default function ScanScreen() {
   const [session] = useState(createScanSession);
   const [preview, setPreview] = useState(false);
   const cameraRef = useRef<CameraView>(null);
+  const guideAbort = useRef<AbortController | null>(null);
+  const endGuideOverlay = useRef<(() => void) | null>(null);
+  const [guide, setGuide] = useState<{ hint: ScanHint; seconds: number } | null>(null);
+  const [guideResult, setGuideResult] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [photos, setPhotos] = useState<CapturedAngle[]>([]);
@@ -53,6 +60,8 @@ export default function ScanScreen() {
     const updatePreview = (state: string) => {
       setPreview(state === "active");
       if (state !== "active") {
+        guideAbort.current?.abort();
+        endGuideOverlay.current?.();
         session.invalidate();
         setCameraReady(false);
         setFlashOn(false);
@@ -88,7 +97,10 @@ export default function ScanScreen() {
       compress: 0.86,
       base64: false,
     });
-    if (!current()) return;
+    if (!current()) {
+      if (cleaned.uri !== uri) discardLocalScanFile(cleaned.uri);
+      return;
+    }
     setPhotos((previous) => [
       ...previous.filter((photo) => photo.angle !== activeAngle),
       { angle: activeAngle, label: currentAngle.title, uri: cleaned.uri },
@@ -134,6 +146,94 @@ export default function ScanScreen() {
       setBusy(false);
     }
   });
+
+  const startGuidedScan = () => session.run(async (current) => {
+    const camera = cameraRef.current;
+    if (!camera || !cameraReady || !preview) {
+      setError("Die Kamera ist noch nicht bereit.");
+      return;
+    }
+    const controller = new AbortController();
+    guideAbort.current = controller;
+    const valid = () => current() && !controller.signal.aborted;
+    const deadline = performance.now() + GUIDED_SCAN_MS;
+    const filter = createHintFilter();
+    let best: { uri: string; quality: number } | undefined;
+    let hint: ScanHint = "search";
+    let readable = 0;
+    setError("");
+    setGuideResult("");
+    setBusy(true);
+    setBusyMessage("LIVE-SCAN WIRD ABGESCHLOSSEN");
+    setFlashOn(false);
+    setGuide({ hint, seconds: 10 });
+    const tick = () => {
+      if (valid()) setGuide({ hint, seconds: Math.max(0, Math.ceil((deadline - performance.now()) / 1000)) });
+    };
+    const timer = setInterval(tick, 160);
+    endGuideOverlay.current = () => {
+      clearInterval(timer);
+      setGuide(null);
+    };
+    const overlayTimer = setTimeout(() => {
+      clearInterval(timer);
+      if (valid()) setGuide(null);
+    }, GUIDED_SCAN_MS);
+    try {
+      // Give React/native camera a turn to apply the flash and overlay changes.
+      await new Promise<void>((resume) => setTimeout(resume, 180));
+      while (valid() && deadline - performance.now() >= 300) {
+        const sampleStart = performance.now();
+        let uri: string | undefined;
+        try {
+          const photo = await camera.takePictureAsync({ quality: 0.76, exif: false, shutterSound: false, skipProcessing: false });
+          uri = photo?.uri;
+          if (!photo || !uri || !valid() || performance.now() >= deadline) break;
+          const observed = await inspectLocalScanFrame(photo);
+          if (!valid() || performance.now() >= deadline) break;
+          readable++;
+          hint = filter(observed.hint);
+          tick();
+          if (observed.hint === "ready" && observed.quality > (best?.quality ?? 0)) {
+            if (best) discardLocalScanFile(best.uri);
+            best = { uri, quality: observed.quality };
+            uri = undefined;
+          }
+        } catch {
+          if (valid()) { hint = filter("search"); tick(); }
+        } finally {
+          if (uri) discardLocalScanFile(uri);
+        }
+        const pause = Math.min(deadline - performance.now(), Math.max(100, GUIDED_SAMPLE_MS - (performance.now() - sampleStart)));
+        if (valid() && pause > 0) await new Promise<void>((resume) => setTimeout(resume, pause));
+      }
+      const remaining = deadline - performance.now();
+      if (valid() && remaining > 0) await new Promise<void>((resume) => setTimeout(resume, remaining));
+      if (!valid()) return;
+      if (best) {
+        await acceptLocalImage(best.uri, valid);
+        if (valid()) setGuideResult(`Das beste Einzelbild wurde für „${currentAngle.title}“ übernommen. Noch kein Upload.`);
+      } else {
+        setError(readable ? "Kein ausreichend eingerahmtes Einzelbild. Vorherige Fotos bleiben erhalten." : "Die Kamera lieferte keine auswertbaren Vorschauen. Versuche ein manuelles Foto.");
+      }
+    } catch {
+      if (valid()) setError("Das ausgewählte Einzelbild konnte nicht übernommen werden.");
+    } finally {
+      clearInterval(timer);
+      clearTimeout(overlayTimer);
+      if (best) discardLocalScanFile(best.uri);
+      guideAbort.current = null;
+      endGuideOverlay.current = null;
+      setGuide(null);
+      setBusy(false);
+    }
+  });
+
+  const stopGuidedScan = () => {
+    guideAbort.current?.abort();
+    endGuideOverlay.current?.();
+    setGuideResult("Live-Scan abgebrochen. Vorherige Fotos bleiben erhalten.");
+  };
 
   const markFocus = (event: GestureResponderEvent) => {
     setFocusPoint({ x: event.nativeEvent.locationX, y: event.nativeEvent.locationY });
@@ -247,7 +347,8 @@ export default function ScanScreen() {
               style={StyleSheet.absoluteFill}
               facing="back"
               mode="picture"
-              autofocus="on"
+              autofocus={guide ? "off" : "on"}
+              animateShutter={!guide}
               flash={flashOn ? "on" : "off"}
               ratio="4:3"
               onCameraReady={() => { setCameraError(""); setCameraReady(true); }}
@@ -269,21 +370,29 @@ export default function ScanScreen() {
             </View>
             {focusPoint ? <View pointerEvents="none" style={[styles.focusRing, { left: focusPoint.x - 20, top: focusPoint.y - 20 }]}><View style={styles.focusPoint} /></View> : null}
           </Pressable>
-          <View style={styles.cameraTopRow} pointerEvents="box-none">
+          {!guide ? <View style={styles.cameraTopRow} pointerEvents="box-none">
             <StatusBadge label={permission?.granted ? cameraReady ? "KAMERA BEREIT" : "VERBINDET" : "VORSCHAU"} tone={permission?.granted && cameraReady ? "green" : "neutral"} icon="videocam" />
             <View style={{ flexDirection: "row", gap: 8 }}>
               <SmallIconButton icon={flashOn ? "flash-on" : "flash-off"} active={flashOn} label={flashOn ? "Blitz ausschalten" : "Blitz einschalten"} onPress={() => setFlashOn((value) => !value)} />
               <SmallIconButton icon="photo-library" label="Galerie öffnen" onPress={() => void importPhoto()} />
             </View>
-          </View>
-          <View style={styles.previewBottomRow} pointerEvents="none">
+          </View> : null}
+          {!guide ? <View style={styles.previewBottomRow} pointerEvents="none">
             <View style={styles.macroHint}><MaterialIcons name="zoom-in" size={14} color={Flora.green} /><Text style={styles.macroText}>Nahaufnahme empfohlen</Text></View>
             <Text style={styles.focusHint}>Autofokus aktiv · Tipp markiert Stelle</Text>
-          </View>
+          </View> : null}
+          {guide ? <LiveScanOverlay hint={guide.hint} seconds={guide.seconds} /> : null}
           {cameraError ? <View style={styles.cameraError}><Text style={styles.errorText}>Kamera nicht verfügbar: {cameraError}</Text></View> : null}
-          {busy && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>{busyMessage}</Text></View> : null}
+          {busy && !guide && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>{busyMessage}</Text></View> : null}
         </View>
 
+        {guide ? (
+          <FloraButton label="Live-Scan abbrechen" icon="close" tone="outline" onPress={stopGuidedScan} />
+        ) : (
+          <FloraButton label="10-Sekunden-Live-Scan" icon="videocam" tone="outline"
+            disabled={!cameraReady || !preview || busy} onPress={() => void startGuidedScan()} />
+        )}
+        {guideResult ? <Text style={{ color: Flora.green }} accessibilityLiveRegion="polite">{guideResult}</Text> : null}
         <View style={styles.activeAngleRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.angleCounter}>AUFNAHME {ANGLES.findIndex((item) => item.id === activeAngle) + 1} VON 3</Text>
@@ -301,7 +410,7 @@ export default function ScanScreen() {
             const captured = photoForAngle.has(angle.id);
             const active = activeAngle === angle.id;
             return (
-              <Pressable key={angle.id} onPress={() => setActiveAngle(angle.id)} style={[styles.angleCard, active && styles.angleCardActive]}>
+              <Pressable key={angle.id} onPress={() => setActiveAngle(angle.id)} disabled={busy} style={[styles.angleCard, active && styles.angleCardActive]}>
                 <View style={styles.angleCardTop}>
                   <MaterialIcons name={captured ? "check-circle" : angle.icon} size={17} color={captured ? Flora.green : active ? Flora.text : Flora.muted} />
                   <Text style={[styles.angleIndex, active && { color: Flora.green }]}>{String(index + 1).padStart(2, "0")}</Text>
