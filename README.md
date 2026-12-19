@@ -145,3 +145,15 @@ sendet keine Fotos und ist kein Nachweis der Erkennungsqualität.
 Unter **Galerie → Fotos hinzufügen** können bis zu 16 Bilder gemeinsam ausgewählt werden.
 Die App speichert verkleinerte JPEG-Kopien im lokalen App-Speicher, keine Foto-URIs aus einem temporären Cache.
 Der Import verschickt keine Fotos und startet keine Analyse. Für eine Serveranalyse den Scan-Tab und dessen bewusste Upload-Aktion verwenden.
+
+## 10-Sekunden-Live-Scan
+
+Im Scan-Tab einen Aufnahmewinkel wählen und **10-Sekunden-Live-Scan** starten.
+Die App bewertet während der Kameravorschau in kurzen Abständen kleine Einzelbilder.
+Pfeile und Hinweise im Sucher reagieren auf erkennbare grüne Bildbereiche und helfen
+beim Zentrieren und Einrahmen. Das ist keine KI-Pflanzenerkennung oder Messung
+des realen Abstands; grüner Hintergrund, Licht und Bildausschnitt beeinflussen das Ergebnis.
+Nach 10 Sekunden übernimmt die App das am besten bewertete passende Einzelbild für
+den gewählten Winkel. Sonst bleiben vorhandene Bilder unverändert. Abbruch und
+Verlassen des Tabs übernehmen kein Bild. Die App speichert kein Video, nimmt
+keinen Ton auf und sendet nichts, bis man separat **Fotos analysieren** antippt.
