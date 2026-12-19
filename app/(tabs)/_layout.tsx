@@ -37,6 +37,13 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="gallery"
+        options={{
+          title: "Galerie",
+          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="photo-library" color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
         name="journal"
         options={{
           title: "Journal",
