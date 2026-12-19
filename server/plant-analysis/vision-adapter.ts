@@ -120,12 +120,23 @@ async function readBoundedBody(response: Response): Promise<string> {
 
 type ProviderHttpResponse = { ok: boolean; status: number; bodyText: string };
 
+/**
+ * Provider calls can exceed the built-in ceiling (large images, reasoning models).
+ * Operators raise the limit with VISION_TIMEOUT_MS instead of patching code.
+ */
+export function providerTimeoutMs(local: boolean): number {
+  const fallback = local ? 300_000 : 45_000;
+  const configured = Number(process.env.VISION_TIMEOUT_MS);
+  if (!Number.isFinite(configured) || configured <= 0) return fallback;
+  return Math.min(300_000, Math.max(5_000, Math.round(configured)));
+}
+
 async function requestWithRetry(url: string, init: RequestInit, local = false): Promise<ProviderHttpResponse> {
   let lastError: unknown;
   const attempts = local ? 1 : 3;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), local ? 300_000 : 45_000);
+    const timeout = setTimeout(() => controller.abort(), providerTimeoutMs(local));
     try {
       const response = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
       if (!response.ok && (response.status === 429 || response.status >= 500) && attempt + 1 < attempts) {

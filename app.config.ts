@@ -53,7 +53,10 @@ const publicRuntime = {
     process.env.VITE_APP_ID ??
     process.env.EXPO_PUBLIC_APP_ID ??
     "",
-  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
+  // Defaults to the deployed FloraScan API so a fresh build works without manual setup.
+  // Override per build with EXPO_PUBLIC_API_BASE_URL.
+  apiBaseUrl:
+    process.env.EXPO_PUBLIC_API_BASE_URL ?? "https://florascan-api-se8p.onrender.com",
 };
 
 const config: ExpoConfig & { logoUrl: string } = {

@@ -2,6 +2,13 @@
 
 Android-first-App für vorsichtige bildgestützte Pflanzenbeobachtungen und ein lokales Journal. Diese Arbeitskopie erzeugt **keine neuen Demo-Pflanzen oder simulierten Analysen**. Echte Analysen erfordern einen erreichbaren, vom Betreiber konfigurierten Server und einen Live-Vision-Provider.
 
+## Live-Server
+
+Die API läuft auf Render unter **`https://florascan-api-se8p.onrender.com`** (Health: `/api/health`).
+Diese Adresse unter **Setup → Server-URL** eintragen; `http://localhost:3000` funktioniert nur auf
+einem Entwicklungsrechner, nicht auf dem Telefon. Einrichtung, Umgebungsvariablen, Keep-Alive und
+Grenzen stehen in `docs/DEPLOYMENT-RENDER.md`.
+
 ## Voraussetzungen für echte Analysen
 
 1. Projektabhängigkeiten mit `pnpm install --frozen-lockfile` installieren. Node- und Expo-Kompatibilität anhand des Projekts und `pnpm-lock.yaml` prüfen.

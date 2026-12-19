@@ -219,7 +219,7 @@ describe("Vision adapter", () => {
 
   it("selects documented defaults for each supported vision adapter", () => {
     expect(getVisionModel("openai")).toBe("gpt-4o-mini");
-    expect(getVisionModel("gemini")).toBe("gemini-2.5-flash");
+    expect(getVisionModel("gemini")).toBe("gemini-3.5-flash-lite");
     expect(getVisionModel("openrouter")).toBe("google/gemini-2.5-flash");
     expect(getVisionModel("gemini", "custom-model")).toBe("custom-model");
   });

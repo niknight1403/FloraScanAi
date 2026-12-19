@@ -4,7 +4,7 @@ export type LiveVisionProvider = Exclude<VisionProvider, "mock">;
 export const DEFAULT_MODELS: Record<LiveVisionProvider, string> = {
   local: "gemma3:4b",
   openai: "gpt-4o-mini",
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.5-flash-lite",
   openrouter: "google/gemini-2.5-flash",
 };
 

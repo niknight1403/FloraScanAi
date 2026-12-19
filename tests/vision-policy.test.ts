@@ -15,7 +15,7 @@ describe("server-side vision policy", () => {
   });
   it("does not apply one provider's configured default to another", () => {
     const env = { VISION_PROVIDER: "openai", VISION_MODEL: "custom", VISION_ALLOWED_PROVIDERS: "openai,gemini" };
-    expect(resolveVisionPolicy("gemini", undefined, env)).toEqual({ allowed: true, provider: "gemini", model: "gemini-2.5-flash" });
+    expect(resolveVisionPolicy("gemini", undefined, env)).toEqual({ allowed: true, provider: "gemini", model: "gemini-3.5-flash-lite" });
   });
   it("allows local inference only when explicitly configured and keeps its model allowlisted", () => {
     expect(resolveVisionPolicy("local", undefined, { VISION_PROVIDER: "local" })).toEqual({

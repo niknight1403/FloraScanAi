@@ -19,7 +19,7 @@ test('explicit provider and per-provider model lists work independently', () => 
   assert.equal(decide('gemini',undefined,env).allowed,false);
   assert.equal(decide('openai','openai-custom',env).allowed,true);
 });
-test('extra provider without model list uses its own default', () => assert.deepEqual(decide('gemini',undefined,{VISION_PROVIDER:'openai',VISION_MODEL:'openai-custom',VISION_ALLOWED_PROVIDERS:'openai,gemini'}),{allowed:true,provider:'gemini',model:'gemini-2.5-flash'}));
+test('extra provider without model list uses its own default', () => assert.deepEqual(decide('gemini',undefined,{VISION_PROVIDER:'openai',VISION_MODEL:'openai-custom',VISION_ALLOWED_PROVIDERS:'openai,gemini'}),{allowed:true,provider:'gemini',model:'gemini-3.5-flash-lite'}));
 test('local provider requires explicit server configuration and retains its own model restriction', () => {
   assert.deepEqual(decide('local',undefined,{VISION_PROVIDER:'local'}),{allowed:true,provider:'local',model:'gemma3:4b'});
   assert.equal(decide('local',undefined,{VISION_PROVIDER:'mock'}).allowed,false);
