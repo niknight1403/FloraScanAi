@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ImageStyle } from "react-native";
+import { AppState, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -9,6 +9,7 @@ import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, Sta
 import { AnalysisResult } from "@/components/analysis-result";
 import { LiveScanOverlay } from "@/components/live-scan-overlay";
 import { createHintFilter, GUIDED_SAMPLE_MS, GUIDED_SCAN_MS, type ScanHint } from "@/lib/live-scan-guide";
+import { CARE_FRESH_MS, createCareFilter, VIDEO_ASSIST_MS, type CareObservation } from "@/lib/live-care-guide";
 import { discardLocalScanFile, inspectLocalScanFrame } from "@/lib/live-scan-frame";
 import { createScanSession } from "@/lib/scan-session";
 import type { PlantAnalysis, PlantContext } from "@shared/plant-analysis";
@@ -26,13 +27,14 @@ const DEFAULT_CONTEXT: PlantContext = {};
 
 export default function ScanScreen() {
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
   const [permission, requestPermission, refreshPermission] = useCameraPermissions();
   const [session] = useState(createScanSession);
   const [preview, setPreview] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const guideAbort = useRef<AbortController | null>(null);
   const endGuideOverlay = useRef<(() => void) | null>(null);
-  const [guide, setGuide] = useState<{ hint: ScanHint; seconds: number } | null>(null);
+  const [guide, setGuide] = useState<{ hint: ScanHint; seconds: number; care?: CareObservation } | null>(null);
   const [guideResult, setGuideResult] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
@@ -171,7 +173,7 @@ export default function ScanScreen() {
     }
   });
 
-  const startGuidedScan = () => session.run(async (current) => {
+  const startGuidedScan = (videoAssist = false) => session.run(async (current) => {
     const camera = cameraRef.current;
     if (!camera || !cameraReady || !preview) {
       setError("Die Kamera ist noch nicht bereit.");
@@ -180,19 +182,23 @@ export default function ScanScreen() {
     const controller = new AbortController();
     guideAbort.current = controller;
     const valid = () => current() && !controller.signal.aborted;
-    const deadline = performance.now() + GUIDED_SCAN_MS;
+    const duration = videoAssist ? VIDEO_ASSIST_MS : GUIDED_SCAN_MS;
+    const deadline = performance.now() + duration;
+    const careFilter = createCareFilter();
     const filter = createHintFilter();
     let best: { uri: string; quality: number } | undefined;
     let hint: ScanHint = "search";
     let readable = 0;
+    let lastObservedAt = -Infinity;
     setError("");
     setGuideResult("");
     setBusy(true);
     setBusyMessage("LIVE-SCAN WIRD ABGESCHLOSSEN");
     setFlashOn(false);
-    setGuide({ hint, seconds: 10 });
+    setGuide({ hint, seconds: duration / 1000, ...(videoAssist ? { care: "unavailable" as const } : {}) });
     const tick = () => {
-      if (valid()) setGuide({ hint, seconds: Math.max(0, Math.ceil((deadline - performance.now()) / 1000)) });
+      const now = performance.now();
+      if (valid()) setGuide({ hint: videoAssist && now - lastObservedAt > CARE_FRESH_MS ? "search" : hint, seconds: Math.max(0, Math.ceil((deadline - now) / 1000)), ...(videoAssist ? { care: careFilter.read(now) } : {}) });
     };
     const timer = setInterval(tick, 160);
     endGuideOverlay.current = () => {
@@ -202,7 +208,7 @@ export default function ScanScreen() {
     const overlayTimer = setTimeout(() => {
       clearInterval(timer);
       if (valid()) setGuide(null);
-    }, GUIDED_SCAN_MS);
+    }, duration);
     try {
       // Give React/native camera a turn to apply the flash and overlay changes.
       await new Promise<void>((resume) => setTimeout(resume, 180));
@@ -216,15 +222,17 @@ export default function ScanScreen() {
           const observed = await inspectLocalScanFrame(photo);
           if (!valid() || performance.now() >= deadline) break;
           readable++;
+          lastObservedAt = performance.now();
           hint = filter(observed.hint);
+          if (videoAssist) careFilter.add(observed.care, performance.now());
           tick();
-          if (observed.hint === "ready" && observed.quality > (best?.quality ?? 0)) {
+          if (!videoAssist && observed.hint === "ready" && observed.quality > (best?.quality ?? 0)) {
             if (best) discardLocalScanFile(best.uri);
             best = { uri, quality: observed.quality };
             uri = undefined;
           }
         } catch {
-          if (valid()) { hint = filter("search"); tick(); }
+          if (valid()) { hint = filter("search"); lastObservedAt = -Infinity; careFilter.add("unavailable", performance.now()); tick(); }
         } finally {
           if (uri) discardLocalScanFile(uri);
         }
@@ -234,7 +242,10 @@ export default function ScanScreen() {
       const remaining = deadline - performance.now();
       if (valid() && remaining > 0) await new Promise<void>((resume) => setTimeout(resume, remaining));
       if (!valid()) return;
-      if (best) {
+      if (videoAssist) {
+        if (readable) setGuideResult("Live-Video-Assistent beendet. Nichts gespeichert oder hochgeladen. Für eine KI-Analyse kannst du separat ein Detailfoto aufnehmen.");
+        else setError("Keine auswertbaren Vorschauen. Prüfe den Kamerazugriff und versuche es erneut.");
+      } else if (best) {
         await acceptLocalImage(best.uri, valid);
         if (valid()) setGuideResult(`Das beste Einzelbild wurde für „${currentAngle.title}“ übernommen. Noch kein Upload.`);
       } else {
@@ -256,7 +267,7 @@ export default function ScanScreen() {
   const stopGuidedScan = () => {
     guideAbort.current?.abort();
     endGuideOverlay.current?.();
-    setGuideResult("Live-Scan abgebrochen. Vorherige Fotos bleiben erhalten.");
+    setGuideResult(guide?.care !== undefined ? "Live-Video beendet. Keine Aufnahme gespeichert." : "Live-Scan abgebrochen. Vorherige Fotos bleiben erhalten.");
   };
 
   const markFocus = (event: GestureResponderEvent) => {
@@ -368,14 +379,14 @@ export default function ScanScreen() {
             <Text style={styles.errorText}>Die KI sucht den Server auf diesem Gerät. Externen Server im Setup einrichten →</Text>
           </Pressable>
         ) : null}
-        <View style={styles.previewShell}>
+        <View style={[styles.previewShell, { height: Math.max(304, Math.ceil(304 * fontScale)) }]}>
           {permission?.granted && preview ? (
             <CameraView
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
               facing="back"
               mode="picture"
-              autofocus={guide ? "off" : "on"}
+              autofocus={guide && guide.care === undefined ? "off" : "on"}
               animateShutter={!guide}
               flash={flashOn ? "on" : "off"}
               ratio="4:3"
@@ -409,16 +420,21 @@ export default function ScanScreen() {
             <View style={styles.macroHint}><MaterialIcons name="zoom-in" size={14} color={Flora.green} /><Text style={styles.macroText}>Nahaufnahme empfohlen</Text></View>
             <Text style={styles.focusHint}>Autofokus aktiv · Tipp markiert Stelle</Text>
           </View> : null}
-          {guide ? <LiveScanOverlay hint={guide.hint} seconds={guide.seconds} /> : null}
+          {guide ? <LiveScanOverlay hint={guide.hint} seconds={guide.seconds} care={guide.care} /> : null}
           {cameraError ? <View style={styles.cameraError}><Text style={styles.errorText}>Kamera nicht verfügbar: {cameraError}</Text></View> : null}
           {busy && !guide && !analysis ? <View pointerEvents="none" style={styles.busyShade}><Text style={styles.busyShadeText}>{busyMessage}</Text></View> : null}
         </View>
 
         {guide ? (
-          <FloraButton label="Live-Scan abbrechen" icon="close" tone="outline" onPress={stopGuidedScan} />
+          <FloraButton label={guide.care === undefined ? "Live-Scan abbrechen" : "Live-Video beenden"} icon="close" tone="outline" onPress={stopGuidedScan} />
         ) : (
-          <FloraButton label="10-Sekunden-Live-Scan" icon="videocam" tone="outline"
-            disabled={!cameraReady || !preview || busy} onPress={() => void startGuidedScan()} />
+          <View style={{ gap: 8 }}>
+            <FloraButton label="Live-Video-Assistent (60 s)" icon="videocam"
+              disabled={!cameraReady || !preview || busy} onPress={() => void startGuidedScan(true)} />
+            <Text style={{ color: Flora.muted, fontSize: 12 }}>Lokale Bildhinweise in der laufenden Kamera. Keine Videoaufzeichnung, kein Upload, keine sichere Schnittpunkt-Erkennung.</Text>
+            <FloraButton label="10-Sekunden-Live-Scan" icon="photo-camera" tone="outline"
+              disabled={!cameraReady || !preview || busy} onPress={() => void startGuidedScan()} />
+          </View>
         )}
         {guideResult ? <Text style={{ color: Flora.green }} accessibilityLiveRegion="polite">{guideResult}</Text> : null}
         <View style={styles.activeAngleRow}>

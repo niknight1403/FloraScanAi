@@ -2,7 +2,7 @@ name: FloraScan Android candidate
 
 on:
   push:
-    branches: [dot/florascan-android-rc]
+    branches: [dot/florascan-android-rc, dot/florascan-live-video]
   workflow_dispatch:
 
 permissions:
