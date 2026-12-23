@@ -123,3 +123,16 @@ Nach 10 Sekunden übernimmt die App das am besten bewertete passende Einzelbild 
 den gewählten Winkel. Sonst bleiben vorhandene Bilder unverändert. Abbruch und
 Verlassen des Tabs übernehmen kein Bild. Die App speichert kein Video, nimmt
 keinen Ton auf und sendet nichts, bis man separat **Fotos analysieren** antippt.
+
+## Live-Video-Assistent (lokal)
+
+Im Scan-Tab startet **Live-Video-Assistent (60 s)** eine laufende Kameravorschau
+mit regelmäßig ausgewerteten, verkleinerten Einzelbildern und Hinweisen direkt im
+Bild. Zwei übereinstimmende aktuelle Stichproben sind nötig, bevor ein sichtbarer
+Farbbereich gemeldet wird. Bei unsicherem Bild oder fehlenden neuen Bildern wird
+der Hinweis entfernt. Farbflächen können Beleuchtung oder Hintergrund sein;
+es handelt sich nicht um Blatterkennung, Diagnose oder sichere Schnittpunkte.
+Keine Video-/Tonaufzeichnung, kein Upload, kein automatisches Speichern und keine
+zusätzlichen Providerkosten. Stoppt beim Verlassen des Tabs oder Hintergrundwechsel.
+Für eine separate KI-Analyse ein bewusst ausgewähltes Foto aufnehmen und den
+bereits vorhandenen Analyse-Button verwenden.
