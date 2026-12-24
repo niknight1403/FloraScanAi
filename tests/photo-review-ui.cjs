@@ -23,6 +23,7 @@ async function main(){
         if(url.protocol==='data:'||url.protocol==='blob:') return route.continue();
         unexpected.push(`${request.method()} ${url.origin}${url.pathname}`); return route.abort();
       });
+      try {
       await page.goto(origin+'/gallery',{waitUntil:'networkidle'});
       const add=page.getByRole('button',{name:'Fotos hinzufügen'}); await add.waitFor();
       await choosePhoto(page,add);
@@ -45,7 +46,12 @@ async function main(){
       assert.equal(unexpected.filter(x=>x.startsWith('POST ')||x.includes('/api/analyze-plant')).length,0,JSON.stringify(unexpected));
       assert.deepEqual(errors,[]);
       console.log('PASS local photo import, gallery and scan observation',viewport);
-      await page.close();
+      } catch (error) {
+        console.error('photo-review UI diagnostic', await page.locator('body').innerText().catch(()=>''));
+        console.error('visible button labels', await page.getByRole('button').allTextContents().catch(()=>[]));
+        console.error('browser exceptions', errors);
+        throw error;
+      } finally {await page.close();}
     }
   } finally {await browser.close()}
 }
