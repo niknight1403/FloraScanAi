@@ -123,3 +123,18 @@ Nach 10 Sekunden übernimmt die App das am besten bewertete passende Einzelbild 
 den gewählten Winkel. Sonst bleiben vorhandene Bilder unverändert. Abbruch und
 Verlassen des Tabs übernehmen kein Bild. Die App speichert kein Video, nimmt
 keinen Ton auf und sendet nichts, bis man separat **Fotos analysieren** antippt.
+
+### Lokale Foto-Prüfung (Entwicklungskandidat)
+
+Im Scan-Bereich können Kamera- und importierte Einzelbilder über **Fotos lokal
+prüfen** ausgewertet werden, auch ohne Serververbindung. In der privaten Galerie
+lässt sich ein gespeichertes Einzelbild mit **Foto lokal prüfen** betrachten.
+Die lokale Bildverarbeitung liest eine begrenzte JPEG-Vorschau, bewertet
+Aufnahmequalität und misst grobe sichtbare Grün-, Gelb- und Braunanteile am
+*gesamten Bild*. Es handelt sich nicht um Blattflächen, ein Gesundheits-Scoring,
+eine Art-, Geschlechts- oder Krankheitsbestimmung. Bei zu schlechter Aufnahme
+werden keine Prozentwerte behauptet, sondern Hinweise auf eine neue Aufnahme
+angezeigt. Beobachtungen sind lokal und werden nicht hochgeladen oder in das
+Journal übernommen. Die bestehende getrennte Server-KI-Analyse benötigt eine
+bewusste Aktion und einen erreichbaren konfigurierten Dienst. Kein neuer
+Modellanbieter, keine zusätzliche Abhängigkeit und keine kostenpflichtige Route.

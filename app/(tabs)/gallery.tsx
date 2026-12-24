@@ -5,6 +5,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { launchImageLibraryAsync, type ImagePickerAsset } from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { BrandHeader, Flora, FloraButton, Page } from "@/components/flora-ui";
+import { decodeLocalJpegObservation } from "@/lib/photo-jpeg";
+import type { PhotoObservation } from "@/lib/photo-observation";
 import { addGalleryPhotos, GALLERY_KEY, GALLERY_LIMIT, PHOTO_LIMIT, readGallery, type GalleryPhoto } from "@/lib/private-gallery";
 
 async function makePreview(asset: ImagePickerAsset): Promise<GalleryPhoto> {
@@ -29,6 +31,7 @@ export default function GalleryScreen() {
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [observation, setObservation] = useState<PhotoObservation | null>(null);
   const locked = useRef(false);
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export default function GalleryScreen() {
     const skipped = picked.assets.length - (next.length - photos.length);
     setMessage(`${next.length - photos.length} Fotos hinzugefügt.${failed ? ` ${failed} konnten nicht gelesen werden.` : ""}${skipped > failed ? ` ${skipped - failed} übersprungen (Duplikat oder Limit).` : ""}`);
   });
-  const close = () => { setConfirm(false); setSelected(null); };
+  const close = () => { setConfirm(false); setObservation(null); setSelected(null); };
   const photo = selected === null ? null : photos[selected];
 
   return (
@@ -94,7 +97,7 @@ export default function GalleryScreen() {
           <View style={styles.grid}>
             {photos.map((item, index) => (
               <Pressable key={index} style={styles.tile} accessibilityRole="button"
-                accessibilityLabel={`Foto ${index + 1} öffnen`} onPress={() => setSelected(index)}>
+                accessibilityLabel={`Foto ${index + 1} öffnen`} onPress={() => {setObservation(null); setSelected(index);}}>
                 <Image source={{ uri: imageUri(item) }} style={styles.thumb} resizeMode="cover" />
               </Pressable>
             ))}
@@ -103,6 +106,14 @@ export default function GalleryScreen() {
         <Modal visible={Boolean(photo)} animationType="fade" onRequestClose={close}>
           <SafeAreaView style={[styles.safe, styles.detail]}>
             {photo ? <Image source={{ uri: imageUri(photo) }} style={styles.preview} resizeMode="contain" /> : null}
+            {photo && !confirm ? <FloraButton label="Foto lokal prüfen" icon="visibility" tone="outline" disabled={busy}
+              onPress={() => { try { setObservation(decodeLocalJpegObservation(photo.jpeg)); setMessage(""); } catch { setObservation(null); setMessage("Dieses gespeicherte Foto konnte nicht lokal gelesen werden."); } }} /> : null}
+            {observation && !confirm ? <ScrollView style={{maxHeight:190}} contentContainerStyle={{gap:6}}>
+              <Text style={styles.copy}>Lokale Bildbeobachtung · kein Upload, keine Diagnose.</Text>
+              {observation.quality === "usable" ? <Text style={styles.copy}>Bildanteile: Grün {observation.greenPercent}% · Gelb {observation.yellowPercent}% · Braun {observation.brownPercent}%</Text> : <Text style={styles.copy}>Keine belastbaren Farbanteile.</Text>}
+              {observation.findings.map(finding => <Text style={styles.copy} key={finding}>{finding}</Text>)}
+              {observation.nextSteps.map(step => <Text style={styles.copy} key={step}>{step}</Text>)}
+            </ScrollView> : null}
             {confirm ? <Text style={styles.copy}>Nur die lokale Kopie aus der Galerie entfernen?</Text> : null}
             {message ? <Text style={styles.copy} accessibilityLiveRegion="polite">{message}</Text> : null}
             <FloraButton label={confirm ? "Kopie endgültig entfernen" : "Kopie entfernen"} tone="danger" disabled={busy}

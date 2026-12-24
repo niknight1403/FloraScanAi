@@ -93,6 +93,7 @@ export function FloraButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.button, compact && styles.buttonCompact, buttonStyle, disabled && styles.buttonDisabled, pressed && !disabled && styles.buttonPressed, style]}

@@ -9,7 +9,8 @@ import { Flora, BrandHeader, ChoiceChip, FloraButton, Page, SmallIconButton, Sta
 import { AnalysisResult } from "@/components/analysis-result";
 import { LiveScanOverlay } from "@/components/live-scan-overlay";
 import { createHintFilter, GUIDED_SAMPLE_MS, GUIDED_SCAN_MS, type ScanHint } from "@/lib/live-scan-guide";
-import { discardLocalScanFile, inspectLocalScanFrame } from "@/lib/live-scan-frame";
+import { discardLocalScanFile, inspectLocalPhoto, inspectLocalScanFrame } from "@/lib/live-scan-frame";
+import { isLocalPhotoUri, type PhotoObservation } from "@/lib/photo-observation";
 import { createScanSession } from "@/lib/scan-session";
 import type { PlantAnalysis, PlantContext } from "@shared/plant-analysis";
 import { requestPlantAnalysis, type AnalysisSettings } from "@/lib/plant-analysis-api";
@@ -49,6 +50,7 @@ export default function ScanScreen() {
   const [busyMessage, setBusyMessage] = useState("BILD WIRD VORBEREITET");
   const [error, setError] = useState("");
   const [analysis, setAnalysis] = useState<PlantAnalysis | null>(null);
+  const [photoObservations, setPhotoObservations] = useState<{label: string; result: PhotoObservation}[]>([]);
   const [scanId, setScanId] = useState<string | null>(null);
   const [completedActions, setCompletedActions] = useState<string[]>([]);
 
@@ -125,6 +127,7 @@ export default function ScanScreen() {
       if (cleaned.uri !== uri) discardLocalScanFile(cleaned.uri);
       return;
     }
+    setPhotoObservations([]);
     setPhotos((previous) => [
       ...previous.filter((photo) => photo.angle !== activeAngle),
       { angle: activeAngle, label: currentAngle.title, uri: cleaned.uri },
@@ -264,6 +267,34 @@ export default function ScanScreen() {
     setTimeout(() => setFocusPoint(null), 1100);
   };
 
+  const observePhotosLocally = () => session.run(async current => {
+    if (!photos.length) return;
+    setBusy(true);
+    setBusyMessage("FOTOS WERDEN LOKAL GEPRÜFT");
+    setPhotoObservations([]);
+    setError("");
+    const results: {label: string; result: PhotoObservation}[] = [];
+    try {
+      for (const photo of photos) {
+        if (!current()) return;
+        try {
+          if (!isLocalPhotoUri(photo.uri)) throw new Error("Kein lokales Bild");
+          // React Native Web implements the callback overload; keep both platforms working.
+          const {width, height} = await new Promise<{width: number; height: number}>((resolve, reject) => {
+            Image.getSize(photo.uri, (width, height) => resolve({width, height}), reject);
+          });
+          const result = await inspectLocalPhoto({uri:photo.uri,width,height});
+          if (!current()) return;
+          results.push({label:photo.label,result});
+        } catch {
+          if (!current()) return;
+          results.push({label:photo.label,result:{quality:"invalid",greenPercent:null,yellowPercent:null,brownPercent:null,findings:["Dieses Foto konnte nicht lokal gelesen werden."],nextSteps:["Wähle das Bild erneut aus."]}});
+        }
+      }
+      if (current()) setPhotoObservations(results);
+    } finally { setBusy(false); }
+  });
+
   const analyzePhotos = () => session.run(async () => {
     if (!photos.length) {
       setError("Nimm zuerst mindestens ein Foto auf.");
@@ -318,6 +349,7 @@ export default function ScanScreen() {
     setAnalysis(null);
     setScanId(null);
     setPhotos([]);
+    setPhotoObservations([]);
     setContext(DEFAULT_CONTEXT);
     setActiveAngle("canopy");
     setCompletedActions([]);
@@ -503,11 +535,22 @@ export default function ScanScreen() {
         ) : <Text style={styles.transferHint}>Noch kein Pflanzenprofil: Lege im Journal ein Profil an, wenn du den Scan speichern möchtest.</Text>}
 
         {error ? <View style={styles.errorBox}><MaterialIcons name="error-outline" size={17} color={Flora.red} /><Text style={styles.errorText}>{error}</Text></View> : null}
-        <Text style={styles.transferHint}>Bei der Analyse werden Fotos an den eingestellten App-Server und gegebenenfalls an den ausgewählten Provider übertragen.</Text>
+        <FloraButton label={busy ? "Bitte warten…" : `Fotos lokal prüfen · ${photos.length}`} icon="visibility" onPress={() => void observePhotosLocally()} disabled={busy || photos.length === 0} />
+        <Text style={styles.transferHint}>Lokale Foto-Prüfung: ohne Server, ohne Upload, keine KI-Diagnose. Sie misst sichtbare Bildfarben und Aufnahmequalität, nicht Blattfläche, Pflanzenart, Geschlecht oder Krankheitsursachen.</Text>
+        {photoObservations.map(({label,result}) => (
+          <Surface key={label} style={{padding:14, gap:7}}>
+            <Text style={styles.contextTitle}>{label} · lokale Bildbeobachtung</Text>
+            {result.quality === "usable" ? <Text style={styles.contextSummary}>Bildanteile: Grün {result.greenPercent}% · Gelb {result.yellowPercent}% · Braun {result.brownPercent}%</Text> : <Text style={styles.errorText}>Keine belastbaren Farbanteile</Text>}
+            {result.findings.map(finding => <Text style={styles.transferHint} key={finding}>{finding}</Text>)}
+            <Text style={styles.fieldLabel}>NÄCHSTE BEOBACHTUNG</Text>
+            {result.nextSteps.map(step => <Text style={styles.transferHint} key={step}>{step}</Text>)}
+          </Surface>
+        ))}
+        <Text style={styles.transferHint}>Bei der Server-Analyse werden Fotos an den eingestellten App-Server und gegebenenfalls an den ausgewählten Provider übertragen.</Text>
         <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/settings")}>
           <Text style={styles.settingsLink}>Analyse-Server einstellen · {settings?.apiEndpoint || "Einstellungen"}</Text>
         </Pressable>
-        <FloraButton label={busy ? "Bitte warten…" : `Fotos analysieren · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
+        <FloraButton label={busy ? "Bitte warten…" : `KI-Analyse (Server) · ${photos.length}`} icon={busy ? "hourglass-empty" : "auto-awesome"} onPress={() => void analyzePhotos()} disabled={busy || photos.length === 0} />
         <Text style={styles.legalHint}>Wahrscheinlichkeitsbasierte Bildhinweise · keine medizinische Beratung · örtliche Gesetze beachten</Text>
       </ScrollView>
     </Page>
