@@ -3,6 +3,8 @@ name: FloraScan Android candidate
 on:
   push:
     branches: [dot/florascan-android-rc]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +16,8 @@ concurrency:
 
 jobs:
   candidate:
+    # Only the explicitly scoped local-photo draft uses this separate preview build.
+    if: github.event_name != 'pull_request' || github.head_ref == 'dot/florascan-local-photo-observations'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
